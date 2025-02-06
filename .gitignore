@@ -1,0 +1,9 @@
+# ROS
+build/
+install/
+log/
+
+# Python
+__pycache__/
+.devcontainer/
+.vscode/
