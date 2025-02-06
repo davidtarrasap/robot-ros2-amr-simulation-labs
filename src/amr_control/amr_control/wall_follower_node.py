@@ -1,6 +1,11 @@
 import rclpy
 from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
-from rclpy.qos import QoSProfile, QoSDurabilityPolicy, QoSHistoryPolicy, QoSReliabilityPolicy
+from rclpy.qos import (
+    QoSProfile,
+    QoSDurabilityPolicy,
+    QoSHistoryPolicy,
+    QoSReliabilityPolicy,
+)
 
 import message_filters
 from amr_msgs.msg import PoseStamped
@@ -11,6 +16,14 @@ from sensor_msgs.msg import LaserScan
 import traceback
 
 from amr_control.wall_follower import WallFollower
+
+# LiDAR QOS profile
+QOS_SENSOR = QoSProfile(
+    history=QoSHistoryPolicy.KEEP_LAST,
+    depth=10,
+    reliability=QoSReliabilityPolicy.BEST_EFFORT,
+    durability=QoSDurabilityPolicy.VOLATILE,
+)
 
 
 class WallFollowerNode(LifecycleNode):
@@ -29,38 +42,43 @@ class WallFollowerNode(LifecycleNode):
             state: Current lifecycle state.
 
         """
-        self.get_logger().info(f"Transitioning from '{state.label}' to 'inactive' state.")
+        self.get_logger().info(
+            f"Transitioning from '{state.label}' to 'inactive' state."
+        )
 
         try:
             # Parameters
             dt = self.get_parameter("dt").get_parameter_value().double_value
             enable_localization = (
-                self.get_parameter("enable_localization").get_parameter_value().bool_value
+                self.get_parameter("enable_localization")
+                .get_parameter_value()
+                .bool_value
             )
 
             # Subscribers
-            # TODO: 2.7. Synchronize _compute_commands_callback with /odometry and /scan.
-            self._subscribers : list [ message_filters . Subscriber ] = []
+            # Synchronize _compute_commands_callback with /odometry and /scan.
+            self._subscribers: list[message_filters.Subscriber] = []
             # Append as many topics as needed
             self._subscribers.append(
+                message_filters.Subscriber(self, Odometry, "odometry", qos_profile=10)
+            )
+            self._subscribers.append(
                 message_filters.Subscriber(
-                    self,
-                    # < msg_type >,
-                    # < topic_name >,
-                    # qos_profile =< qos_profile >
+                    self, LaserScan, "scan", qos_profile=QOS_SENSOR
                 )
             )
-            ts = message_filters . ApproximateTimeSynchronizer (
-            self . _subscribers ,
-            queue_size =10 ,
-            slop =9
+            ts = message_filters.ApproximateTimeSynchronizer(
+                self._subscribers, queue_size=10, slop=9
             )
-            ts . registerCallback ( self . _compute_commands_callback )
+            ts.registerCallback(self._compute_commands_callback)
             # TODO: 4.12. Add /pose to the synced subscriptions only if localization is enabled.
-            
+
             # Publishers
-            # TODO: 2.10. Create the /cmd_vel velocity commands publisher (TwistStamped message).
-            
+            # Create the /cmd_vel velocity commands publisher (TwistStamped message).
+            self._velocity_message = self.create_publisher(
+                msg_type=TwistStamped, topic="cmd_vel", qos_profile=10
+            )
+
             # Attribute and object initializations
             self._wall_follower = WallFollower(dt)
 
@@ -82,7 +100,10 @@ class WallFollowerNode(LifecycleNode):
         return super().on_activate(state)
 
     def _compute_commands_callback(
-        self, odom_msg: Odometry, scan_msg: LaserScan, pose_msg: PoseStamped = PoseStamped()
+        self,
+        odom_msg: Odometry,
+        scan_msg: LaserScan,
+        pose_msg: PoseStamped = PoseStamped(),
     ):
         """Subscriber callback. Executes a wall-following controller and publishes v and w commands.
 
@@ -95,13 +116,13 @@ class WallFollowerNode(LifecycleNode):
 
         """
         if not pose_msg.localized:
-            # TODO: 2.8. Parse the odometry from the Odometry message (i.e., read z_v and z_w).
-            z_v: float = 0.0
-            z_w: float = 0.0
-            
-            # TODO: 2.9. Parse LiDAR measurements from the LaserScan message (i.e., read z_scan).
-            z_scan: list[float] = []
-            
+            # Parse the odometry from the Odometry message (i.e., read z_v and z_w).
+            z_v: float = odom_msg.twist.twist.linear.x
+            z_w: float = odom_msg.twist.twist.angular.z
+
+            # Parse LiDAR measurements from the LaserScan message (i.e., read z_scan).
+            z_scan: list[float] = scan_msg.ranges
+
             # Execute wall follower
             v, w = self._wall_follower.compute_commands(z_scan, z_v, z_w)
             self.get_logger().info(f"Commands: v = {v:.3f} m/s, w = {w:+.3f} rad/s")
@@ -117,9 +138,11 @@ class WallFollowerNode(LifecycleNode):
             w: Angular velocity command [rad/s].
 
         """
-        # TODO: 2.11. Complete the function body with your code (i.e., replace the pass statement).
-        pass
-        
+        msg = TwistStamped()
+        msg.twist.linear.x = v
+        msg.twist.angular.z = w
+        self._velocity_message.publish(msg)
+
 
 def main(args=None):
     rclpy.init(args=args)

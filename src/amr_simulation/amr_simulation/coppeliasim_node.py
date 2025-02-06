@@ -268,6 +268,11 @@ class CoppeliaSimNode(LifecycleNode):
         """
         msg = LaserScan()
         msg.ranges = z_scan
+        msg.range_max = TurtleBot3Burger.SENSOR_RANGE_MAX
+        msg.range_min = TurtleBot3Burger.SENSOR_RANGE_MIN
+        # TODO: set header params
+        # msg.header.stamp
+        self._lidar_message.publish(msg)
 
 
 def main(args=None):
