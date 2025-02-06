@@ -1,6 +1,11 @@
 import rclpy
 from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
-from rclpy.qos import QoSProfile, QoSDurabilityPolicy, QoSHistoryPolicy, QoSReliabilityPolicy
+from rclpy.qos import (
+    QoSProfile,
+    QoSDurabilityPolicy,
+    QoSHistoryPolicy,
+    QoSReliabilityPolicy,
+)
 
 import message_filters
 from amr_msgs.msg import PoseStamped
@@ -35,30 +40,53 @@ class CoppeliaSimNode(LifecycleNode):
             state: Current lifecycle state.
 
         """
-        self.get_logger().info(f"Transitioning from '{state.label}' to 'inactive' state.")
+        self.get_logger().info(
+            f"Transitioning from '{state.label}' to 'inactive' state."
+        )
 
         try:
             # Parameters
             dt = self.get_parameter("dt").get_parameter_value().double_value
             enable_localization = (
-                self.get_parameter("enable_localization").get_parameter_value().bool_value
+                self.get_parameter("enable_localization")
+                .get_parameter_value()
+                .bool_value
             )
             self._goal = tuple(
-                self.get_parameter("goal").get_parameter_value().double_array_value.tolist()
+                self.get_parameter("goal")
+                .get_parameter_value()
+                .double_array_value.tolist()
             )
-            goal_tolerance = self.get_parameter("goal_tolerance").get_parameter_value().double_value
+            goal_tolerance = (
+                self.get_parameter("goal_tolerance").get_parameter_value().double_value
+            )
             start = tuple(
-                self.get_parameter("start").get_parameter_value().double_array_value.tolist()
+                self.get_parameter("start")
+                .get_parameter_value()
+                .double_array_value.tolist()
             )
 
             # Subscribers
             # TODO: 2.12. Subscribe to /cmd_vel. Connect it with with _next_step_callback.
-            
+
             # TODO: 3.3. Sync the /pose and /cmd_vel subscribers if enable_localization is True.
-            
+
+            # LiDAR QOS profile
+            QOS_SENSOR = QoSProfile(
+                history=QoSHistoryPolicy.KEEP_LAST,
+                depth=10,
+                reliability=QoSReliabilityPolicy.BEST_EFFORT,
+                durability=QoSDurabilityPolicy.VOLATILE,
+            )
+
             # Publishers
-            # TODO: 2.4. Create the /odometry (Odometry message) and /scan (LaserScan) publishers.
-            
+            self._odometry_message = self.create_publisher(
+                msg_type=Odometry, topic="odometry", qos_profile=10
+            )
+            self._lidar_message = self.create_publisher(
+                msg_type=LaserScan, topic="scan", qos_profile=QOS_SENSOR
+            )
+
             # Attribute and object initializations
             self._coppeliasim = CoppeliaSim(dt, start, goal_tolerance)
             self._robot = TurtleBot3Burger(self._coppeliasim.sim, dt)
@@ -96,7 +124,9 @@ class CoppeliaSimNode(LifecycleNode):
         except AttributeError:
             pass
 
-    def _next_step_callback(self, cmd_vel_msg: TwistStamped, pose_msg: PoseStamped = PoseStamped()):
+    def _next_step_callback(
+        self, cmd_vel_msg: TwistStamped, pose_msg: PoseStamped = PoseStamped()
+    ):
         """Subscriber callback. Executes a simulation step and publishes the new measurements.
 
         Args:
@@ -110,7 +140,7 @@ class CoppeliaSimNode(LifecycleNode):
         # TODO: 2.13. Parse the velocities from the TwistStamped message (i.e., read v and w).
         v: float = 0.0
         w: float = 0.0
-        
+
         # Execute simulation step
         self._robot.move(v, w)
         self._coppeliasim.next_step()
@@ -150,7 +180,9 @@ class CoppeliaSimNode(LifecycleNode):
             th_h %= 2 * math.pi
             th_h_deg = math.degrees(th_h)
 
-            real_pose, position_error, within_tolerance = self._coppeliasim.check_position(x_h, y_h)
+            real_pose, position_error, within_tolerance = (
+                self._coppeliasim.check_position(x_h, y_h)
+            )
             x, y, th = real_pose
             th %= 2 * math.pi
             th_deg = math.degrees(th)
@@ -181,16 +213,22 @@ class CoppeliaSimNode(LifecycleNode):
         goal_found = False
 
         if self._localized:
-            _, _, goal_found = self._coppeliasim.check_position(self._goal[0], self._goal[1])
+            _, _, goal_found = self._coppeliasim.check_position(
+                self._goal[0], self._goal[1]
+            )
 
             if goal_found:
                 self.get_logger().warn("Congratulations, you reached the goal!")
-                execution_time, simulated_time, steps = self._coppeliasim.stop_simulation()
+                execution_time, simulated_time, steps = (
+                    self._coppeliasim.stop_simulation()
+                )
                 self._print_statistics(execution_time, simulated_time, steps)
 
         return goal_found
 
-    def _print_statistics(self, execution_time: float, simulated_time: float, steps: int) -> None:
+    def _print_statistics(
+        self, execution_time: float, simulated_time: float, steps: int
+    ) -> None:
         """Outputs a ROS log message to the Terminal with a summary of timing statistics.
 
         Args:
@@ -215,9 +253,12 @@ class CoppeliaSimNode(LifecycleNode):
             z_w: Angular velocity of the robot center [rad/s].
 
         """
-        # TODO: 2.5. Complete the function body with your code (i.e., replace the pass statement).
-        pass
-        
+
+        msg = Odometry()
+        msg.twist.twist.linear.x = z_v
+        msg.twist.twist.angular.z = z_w
+        self._odometry_message.publish(msg)
+
     def _publish_scan(self, z_scan: list[float]) -> None:
         """Publishes LiDAR measurements in a sensor_msgs.msg.LaserScan message.
 
@@ -225,9 +266,9 @@ class CoppeliaSimNode(LifecycleNode):
             z_scan: Distance from every ray to the closest obstacle in counterclockwise order [m].
 
         """
-        # TODO: 2.6. Complete the function body with your code (i.e., replace the pass statement).
-        pass
-        
+        msg = LaserScan()
+        msg.ranges = z_scan
+
 
 def main(args=None):
     rclpy.init(args=args)
