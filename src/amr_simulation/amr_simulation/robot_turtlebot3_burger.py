@@ -38,12 +38,15 @@ class TurtleBot3Burger(Robot):
             w: Angular velocity of the robot center [rad/s].
 
         """
+        # Calculate the angular speed of each wheel [rad/s]
         left_wheel_speed = (v - self.TRACK * w) / self.WHEEL_RADIUS
         right_wheel_speed = (v + self.TRACK * w) / self.WHEEL_RADIUS
+        # Scale the speeds if any of them is larger than the maximum admissible
         faster_wheel_speed = max(left_wheel_speed, right_wheel_speed)
         if faster_wheel_speed > self.WHEEL_SPEED_MAX:
             left_wheel_speed *= self.WHEEL_SPEED_MAX / faster_wheel_speed
             right_wheel_speed *= self.WHEEL_SPEED_MAX / faster_wheel_speed
+        # Send commands to the motors
         self._sim.setJointTargetVelocity(self._motors["left"], left_wheel_speed)
         self._sim.setJointTargetVelocity(self._motors["right"], right_wheel_speed)
 
@@ -101,11 +104,20 @@ class TurtleBot3Burger(Robot):
             self._sim.handle_scene, "signal.rightEncoder"
         )
 
-        # TODO: 2.2. Compute the derivatives of the angular positions to obtain velocities [rad/s].
-        
+        # Calculate the angular velocity of each wheel [rad/s]
+        left_wheel_angular_derivative = encoders["left"] / self._dt
+        right_wheel_angular_derivative = encoders["right"] / self._dt
 
-        # TODO: 2.3. Solve forward differential kinematics (i.e., calculate z_v and z_w).
-        z_v = 0.0
-        z_w = 0.0
+        # Solve forward differential kinematics
+        z_v = (
+            (left_wheel_angular_derivative + right_wheel_angular_derivative)
+            * self.WHEEL_RADIUS
+            / 2
+        )
+        z_w = (
+            (right_wheel_angular_derivative - left_wheel_angular_derivative)
+            * self.WHEEL_RADIUS
+            / (2 * self.TRACK)
+        )
 
         return z_v, z_w
