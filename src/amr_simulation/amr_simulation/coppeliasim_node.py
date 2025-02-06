@@ -67,7 +67,13 @@ class CoppeliaSimNode(LifecycleNode):
             )
 
             # Subscribers
-            # TODO: 2.12. Subscribe to /cmd_vel. Connect it with with _next_step_callback.
+            # Subscribe to /cmd_vel. Connect it with with _next_step_callback.
+            self._velocity_subscriber = self.create_subscription(
+                msg_type=TwistStamped,
+                topic="cmd_vel",
+                callback=self._next_step_callback,
+                qos_profile=10,
+            )
 
             # TODO: 3.3. Sync the /pose and /cmd_vel subscribers if enable_localization is True.
 
@@ -137,9 +143,9 @@ class CoppeliaSimNode(LifecycleNode):
         # Check estimated pose
         self._check_estimated_pose(pose_msg)
 
-        # TODO: 2.13. Parse the velocities from the TwistStamped message (i.e., read v and w).
-        v: float = 0.0
-        w: float = 0.0
+        # Parse the velocities from the TwistStamped message (i.e., read v and w).
+        v: float = cmd_vel_msg.twist.linear.x
+        w: float = cmd_vel_msg.twist.angular.z
 
         # Execute simulation step
         self._robot.move(v, w)
@@ -257,6 +263,7 @@ class CoppeliaSimNode(LifecycleNode):
         msg = Odometry()
         msg.twist.twist.linear.x = z_v
         msg.twist.twist.angular.z = z_w
+        msg.header.stamp = self.get_clock().now().to_msg()
         self._odometry_message.publish(msg)
 
     def _publish_scan(self, z_scan: list[float]) -> None:
@@ -270,8 +277,7 @@ class CoppeliaSimNode(LifecycleNode):
         msg.ranges = z_scan
         msg.range_max = TurtleBot3Burger.SENSOR_RANGE_MAX
         msg.range_min = TurtleBot3Burger.SENSOR_RANGE_MIN
-        # TODO: set header params
-        # msg.header.stamp
+        msg.header.stamp = self.get_clock().now().to_msg()
         self._lidar_message.publish(msg)
 
 

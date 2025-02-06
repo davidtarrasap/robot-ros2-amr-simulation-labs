@@ -141,6 +141,7 @@ class WallFollowerNode(LifecycleNode):
         msg = TwistStamped()
         msg.twist.linear.x = v
         msg.twist.angular.z = w
+        msg.header.stamp = self.get_clock().now().to_msg()
         self._velocity_message.publish(msg)
 
 
