@@ -1,12 +1,18 @@
 from enum import Enum
+import numpy as np
+import rclpy
+import rclpy.logging
+
 
 class States(Enum):
     FORWARD = 1
     BACKWARD = 2
+    TURNING = 3
+
 
 class WallFollower:
     """Class to safely explore an environment (without crashing) when the pose is unknown."""
-    
+
     def __init__(self, dt: float) -> None:
         """Wall following class initializer.
 
@@ -17,17 +23,19 @@ class WallFollower:
         self._dt: float = dt
 
         # -- General parameters --
-        self._security_margin: float = 0.2 # [m]
+        self._security_margin: float = 0.2  # [m]
         self._extra_margin_multiplier: float = 6.0
         self._reference_distance: float = None
         self._front_stop_distance: float = 0.0
-        self._tol = 0.003
-        self._lidar_to_chassis_distance: float = 0.06
+        self._tol = 0.01
+        self._lidar_to_chassis_distance: float = 0.03
+        self._lidar_center_offset = 0.02
+        self._angle_turned: float = 0.0
 
         # -- Parameters to compute w --
         self._w_max: float = 1.0
-        self._w_kp: float = 2.0 # 1.5 2.0
-        self._w_kd: float = 0.99 # 0.0 1.0
+        self._w_kp: float = 2.0  # 1.5 2.0
+        self._w_kd: float = 1.0  # 0.0 1.0
         self._w_ki: float = 0.0
         self._diference_distance_integrated: float = 0.0
         self._earlier_right_distance: float = 0.0
@@ -44,8 +52,10 @@ class WallFollower:
         self._earlier_front_distance: float = 0.0
 
         self._state: int = States.FORWARD
-        
-    def compute_commands(self, z_scan: list[float], z_v: float, z_w: float) -> tuple[float, float]:
+
+    def compute_commands(
+        self, z_scan: list[float], z_v: float, z_w: float
+    ) -> tuple[float, float]:
         """Wall following exploration algorithm.
 
         Args:
@@ -59,70 +69,107 @@ class WallFollower:
 
         """
         front_index = 0
-        right_index = 3*len(z_scan)//4
-        left_index = len(z_scan)//4
+        right_index = 3 * len(z_scan) // 4
+        left_index = len(z_scan) // 4
         # Get front distance
         front_distance = z_scan[front_index]
         # print(self._state)
         right_distance = z_scan[right_index]
         left_distance = z_scan[left_index]
+        # diference_distance = left_distance - right_distance
 
         # -- Forward State Logic --
         if self._state == States.FORWARD:
             # Get diference of side distances
-            
+
             if self._reference_distance is None:
-                self._reference_distance = (left_distance + right_distance)/2
-            # diference_distance = max(min(left_distance - right_distance, 0.2, -0.2))
+                self._reference_distance = (left_distance + right_distance) / 2
+
             if left_distance < right_distance:
                 diference_distance = left_distance - self._reference_distance
             else:
                 diference_distance = self._reference_distance - right_distance
 
-            if front_distance < self._security_margin:
+            # if front_distance < self._security_margin:
+            if (
+                front_distance
+                < self._reference_distance + self._lidar_to_chassis_distance
+            ):
                 self._front_stop_distance = front_distance
                 self._state = States.BACKWARD
+
                 v = 0.0
                 w = 0.0
                 self._front_distance_integrated = 0.0
                 self._diference_distance_integrated = 0.0
                 self._earlier_front_distance = 0.0
                 self._earlier_diference_distance = 0.0
-                self._w_back_sign = 1 if left_distance > right_distance else -1 # this will be used in the backward state
-            else:
+                self._w_back_sign = (
+                    1 if left_distance > right_distance else -1
+                )  # this will be used in the backward state
+
                 # -- Compute w --
-                w = max(
-                    min(
-                        self._w_kp*diference_distance + 
-                        self._w_kd*(diference_distance - self._earlier_diference_distance)/self._dt + 
-                        self._w_ki*self._diference_distance_integrated, 
-                        self._w_max), 
-                        -self._w_max) 
-                
-                self._diference_distance_integrated += diference_distance*self._dt
-                self._earlier_diference_distance = diference_distance
-                self._earlier_right_distance = right_distance
-                
-                # -- Compute v --
-                v = max(
-                    min(
-                        self._v_kp/((w)**2 + 1) + 
-                        # self._v_kp*front_distance + 
-                        self._v_ki*self._front_distance_integrated + 
-                        self._v_kd*(self._earlier_front_distance - front_distance)/self._dt, 
-                        self._v_max), 
-                        -self._v_max)
-                self._front_distance_integrated += front_distance*self._dt
-                self._earlier_front_distance = front_distance
-        
+
         # -- Backward State Logic --
         if self._state == States.BACKWARD:
             v = 0.0
-            stop_direction_distance = right_distance if self._w_back_sign > 0 else left_distance
-            if abs(self._lidar_to_chassis_distance + stop_direction_distance - self._front_stop_distance) < self._tol or front_distance > self._extra_margin_multiplier*stop_direction_distance:
+            stop_direction_distance = (
+                right_distance - self._lidar_center_offset
+                if self._w_back_sign > 0
+                else left_distance
+            )
+            self._angle_turned += abs(z_w) * self._dt
+            # rclpy.logging.get_logger("rclpy").warn(
+            #     f"Condition 2: {front_distance} > {self._extra_margin_multiplier * stop_direction_distance}"
+            # )
+            if (
+                abs(
+                    self._lidar_to_chassis_distance
+                    + stop_direction_distance
+                    - self._front_stop_distance
+                )
+                < self._tol
+                # or front_distance
+                # > self._extra_margin_multiplier * stop_direction_distance
+            ) and abs(self._angle_turned) > np.pi / 4:
+
                 w = 0.0
+                self._angle_turned = 0.0
                 self._state = States.FORWARD
+
             else:
-                w = self._w_back_sign*self._w_back_step
-            
+                w = self._w_back_sign * self._w_back_step
+            return v, w
+
+        w = max(
+            min(
+                self._w_kp * diference_distance
+                + self._w_kd
+                * (diference_distance - self._earlier_diference_distance)
+                / self._dt
+                + self._w_ki * self._diference_distance_integrated,
+                self._w_max,
+            ),
+            -self._w_max,
+        )
+
+        self._diference_distance_integrated += diference_distance * self._dt
+        self._earlier_diference_distance = diference_distance
+        self._earlier_right_distance = right_distance
+
+        # -- Compute v --
+        v = max(
+            min(
+                self._v_kp / ((w) ** 2 + 1) +
+                # self._v_kp*front_distance +
+                self._v_ki * self._front_distance_integrated
+                + self._v_kd
+                * (self._earlier_front_distance - front_distance)
+                / self._dt,
+                self._v_max,
+            ),
+            -self._v_max,
+        )
+        self._front_distance_integrated += front_distance * self._dt
+        self._earlier_front_distance = front_distance
         return v, w
