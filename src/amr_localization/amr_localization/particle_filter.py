@@ -96,6 +96,10 @@ class ParticleFilter:
         self._iteration += 1
 
         # TODO: 3.5. Complete the function body with your code.
+        for i in range(self._particles.shape[0]):
+            self._particles[i][0] += -1*(v/w)*(np.sin(self._particles[i][2]) + np.sin(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
+            self._particles[i][1] += (v/w)*(np.cos(self._particles[i][2]) - np.cos(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
+            self._particles[i][2] = self._particles[i][2] + w*self._dt + random.gauss(0, self._sigma_w) % 2*np.pi
         
     def resample(self, measurements: list[float]) -> None:
         """Samples a new set of particles.
@@ -206,6 +210,15 @@ class ParticleFilter:
         particles = np.empty((particle_count, 3), dtype=object)
 
         # TODO: 3.4. Complete the missing function body with your code.
+        for i in range(particle_count):
+            x, y = random.gauss(initial_pose[0], initial_pose_sigma[0]), random.gauss(initial_pose[1], initial_pose_sigma[1])
+            while not self._map.contains((x, y)):
+                x, y = random.gauss(initial_pose[0], initial_pose_sigma[0]), random.gauss(initial_pose[1], initial_pose_sigma[1])
+            if global_localization:
+                theta = random.randint(0, 3)*np.pi/2
+            else:
+                theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % 2*np.pi
+            particles[i, :] = np.array([x, y, theta])
         
         return particles
 
@@ -219,8 +232,9 @@ class ParticleFilter:
 
         """
         z_hat: list[float] = []
-
+        n_rays: int = 16
         # TODO: 3.6. Complete the missing function body with your code.
+        self._lidar_rays(particle, tuple(range(n_rays)), 2*np.pi/n_rays)
         
         return z_hat
 

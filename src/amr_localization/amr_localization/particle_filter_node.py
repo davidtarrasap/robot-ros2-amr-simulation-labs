@@ -90,6 +90,7 @@ class ParticleFilterNode(LifecycleNode):
 
             # Publishers
             # TODO: 3.1. Create the /pose publisher (PoseStamped message).
+            self._pose_publisher = self.create_publisher(PoseStamped, "pose", 10)
             
             # Subscribers
             scan_qos_profile = QoSProfile(
@@ -203,7 +204,17 @@ class ParticleFilterNode(LifecycleNode):
 
         """
         # TODO: 3.2. Complete the function body with your code (i.e., replace the pass statement).
-        pass
+        msg = PoseStamped()
+        msg.pose.position.x = x_h
+        msg.pose.position.y = y_h
+        w, x, y, z = euler2quat([0.0, 0.0, theta_h])
+        msg.pose.orientation.w = w
+        msg.pose.orientation.x = x
+        msg.pose.orientation.y = y
+        msg.pose.orientation.z = z
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.localized = self._localized
+        self._pose_publisher.publish(msg)
         
 
 def main(args=None):
