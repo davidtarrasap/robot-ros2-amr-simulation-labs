@@ -4,7 +4,7 @@ import numpy as np
 
 class States(Enum):
     FORWARD = 1
-    BACKWARD = 2
+    TURNING = 2
 
 
 class WallFollower:
@@ -35,8 +35,8 @@ class WallFollower:
         self._diference_distance_integrated: float = 0.0
         self._earlier_right_distance: float = 0.0
         self._earlier_diference_distance: float = 0.0
-        self._w_back_step: float = 0.7
-        self._w_back_sign: int = 1
+        self._w_turn_step: float = 0.7
+        self._w_turn_sign: int = 1
 
         # -- Parameters to compute v --
         self._v_max: float = 0.2
@@ -98,7 +98,7 @@ class WallFollower:
                 self._diference_distance_integrated = 0.0
                 self._earlier_front_distance = 0.0
                 self._earlier_diference_distance = 0.0
-                self._w_back_sign = (
+                self._w_turn_sign = (
                     1 if left_distance > right_distance else -1
                 )  # this will be used in the backward state
 
@@ -107,7 +107,7 @@ class WallFollower:
             v = 0.0
             stop_direction_distance = (
                 right_distance - self._lidar_center_offset
-                if self._w_back_sign > 0
+                if self._w_turn_sign > 0
                 else left_distance
             )
             self._angle_turned += abs(z_w) * self._dt
@@ -125,7 +125,7 @@ class WallFollower:
                 self._state = States.FORWARD
 
             else:
-                w = self._w_back_sign * self._w_back_step
+                w = self._w_turn_sign * self._w_turn_step
             return v, w
 
         # -- Compute w --
