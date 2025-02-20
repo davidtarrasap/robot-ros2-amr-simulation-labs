@@ -211,9 +211,9 @@ class ParticleFilter:
 
         # TODO: 3.4. Complete the missing function body with your code.
         for i in range(particle_count):
-            x, y = random.gauss(initial_pose[0], initial_pose_sigma[0]), random.gauss(initial_pose[1], initial_pose_sigma[1])
+            x, y = initial_pose[0] + random.gauss(initial_pose[0], initial_pose_sigma[0]), initial_pose[1] + random.gauss(initial_pose[1], initial_pose_sigma[1])
             while not self._map.contains((x, y)):
-                x, y = random.gauss(initial_pose[0], initial_pose_sigma[0]), random.gauss(initial_pose[1], initial_pose_sigma[1])
+                x, y = initial_pose[0] + random.gauss(initial_pose[0], initial_pose_sigma[0]), initial_pose[1] + random.gauss(initial_pose[1], initial_pose_sigma[1])
             if global_localization:
                 theta = random.randint(0, 3)*np.pi/2
             else:
