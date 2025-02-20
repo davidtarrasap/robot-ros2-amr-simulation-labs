@@ -90,7 +90,7 @@ class WallFollower:
                 < self._reference_distance + self._lidar_to_chassis_distance
             ):
                 self._front_stop_distance = front_distance
-                self._state = States.BACKWARD
+                self._state = States.TURNING
 
                 v = 0.0
                 w = 0.0
@@ -100,10 +100,10 @@ class WallFollower:
                 self._earlier_diference_distance = 0.0
                 self._w_turn_sign = (
                     1 if left_distance > right_distance else -1
-                )  # this will be used in the backward state
+                )  # this will be used in the turning state
 
-        # -- Backward State Logic --
-        if self._state == States.BACKWARD:
+        # -- Turning State Logic --
+        if self._state == States.TURNING:
             v = 0.0
             stop_direction_distance = (
                 right_distance - self._lidar_center_offset
