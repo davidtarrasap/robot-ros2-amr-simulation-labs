@@ -1,13 +1,10 @@
 from enum import Enum
 import numpy as np
-import rclpy
-import rclpy.logging
 
 
 class States(Enum):
     FORWARD = 1
     BACKWARD = 2
-    TURNING = 3
 
 
 class WallFollower:
@@ -23,8 +20,6 @@ class WallFollower:
         self._dt: float = dt
 
         # -- General parameters --
-        self._security_margin: float = 0.2  # [m]
-        self._extra_margin_multiplier: float = 6.0
         self._reference_distance: float = None
         self._front_stop_distance: float = 0.0
         self._tol = 0.01
@@ -71,18 +66,18 @@ class WallFollower:
         front_index = 0
         right_index = 3 * len(z_scan) // 4
         left_index = len(z_scan) // 4
-        # Get front distance
+        # Get distances
         front_distance = z_scan[front_index]
-        # print(self._state)
         right_distance = z_scan[right_index]
         left_distance = z_scan[left_index]
-        # diference_distance = left_distance - right_distance
 
         # -- Forward State Logic --
         if self._state == States.FORWARD:
             # Get diference of side distances
 
             if self._reference_distance is None:
+                # The reference distance is the average of the left and right distances in the
+                # first iteration
                 self._reference_distance = (left_distance + right_distance) / 2
 
             if left_distance < right_distance:
@@ -90,7 +85,6 @@ class WallFollower:
             else:
                 diference_distance = self._reference_distance - right_distance
 
-            # if front_distance < self._security_margin:
             if (
                 front_distance
                 < self._reference_distance + self._lidar_to_chassis_distance
@@ -108,8 +102,6 @@ class WallFollower:
                     1 if left_distance > right_distance else -1
                 )  # this will be used in the backward state
 
-                # -- Compute w --
-
         # -- Backward State Logic --
         if self._state == States.BACKWARD:
             v = 0.0
@@ -119,9 +111,6 @@ class WallFollower:
                 else left_distance
             )
             self._angle_turned += abs(z_w) * self._dt
-            # rclpy.logging.get_logger("rclpy").warn(
-            #     f"Condition 2: {front_distance} > {self._extra_margin_multiplier * stop_direction_distance}"
-            # )
             if (
                 abs(
                     self._lidar_to_chassis_distance
@@ -129,8 +118,6 @@ class WallFollower:
                     - self._front_stop_distance
                 )
                 < self._tol
-                # or front_distance
-                # > self._extra_margin_multiplier * stop_direction_distance
             ) and abs(self._angle_turned) > np.pi / 4:
 
                 w = 0.0
@@ -141,6 +128,7 @@ class WallFollower:
                 w = self._w_back_sign * self._w_back_step
             return v, w
 
+        # -- Compute w --
         w = max(
             min(
                 self._w_kp * diference_distance
