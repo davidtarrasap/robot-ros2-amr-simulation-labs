@@ -148,9 +148,9 @@ class ParticleFilter:
             for particle in self._particles
         ]
         W = sum(unnormalised_weights)
-        normalised_weights = list(np.array(unnormalised_weights) / W)
+        normalised_weights = np.array(unnormalised_weights) / W
         selected_indices = self.systematic_resample(normalised_weights)
-        self._particles = self._particles[selected_indices]
+        self._particles = list(self._particles[selected_indices])
 
     @staticmethod
     def systematic_resample(weights):
