@@ -4,10 +4,13 @@ import numpy as np
 import os
 import pytz
 import random
+import rclpy
 
 from amr_localization.maps import Map
 from matplotlib import pyplot as plt
 from sklearn.cluster import DBSCAN
+
+import rclpy.logging
 
 
 class ParticleFilter:
@@ -260,16 +263,22 @@ class ParticleFilter:
 
         # TODO: 3.4. Complete the missing function body with your code.
         for i in range(particle_count):
-            x, y = initial_pose[0] + random.gauss(
-                0, initial_pose_sigma[0]
-            ), initial_pose[1] + random.gauss(initial_pose[1], initial_pose_sigma[1])
-            while not self._map.contains((x, y)):
-                x, y = initial_pose[0] + random.gauss(
-                    0, initial_pose_sigma[0]
-                ), initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
+
             if global_localization:
+                x, y = (2 * random.random() - 1 for _ in range(2))
+                while not self._map.contains((x, y)):
+                    x, y = (2 * random.random() - 1 for _ in range(2))
                 theta = random.randint(0, 3) * np.pi / 2
             else:
+                x, y = initial_pose[0] + random.gauss(
+                    0, initial_pose_sigma[0]
+                ), initial_pose[1] + random.gauss(
+                    initial_pose[1], initial_pose_sigma[1]
+                )
+                while not self._map.contains((x, y)):
+                    x, y = initial_pose[0] + random.gauss(
+                        0, initial_pose_sigma[0]
+                    ), initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
                 theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % 2 * np.pi
             particles[i, :] = np.array([x, y, theta])
 
@@ -365,7 +374,9 @@ class ParticleFilter:
         probability = 1.0
 
         # TODO: 3.8. Complete the missing function body with your code.
-        measurements[np.isnan(measurements)] = self._sensor_range_min - 0.01
+        measurements = [
+            self._sensor_range_min - 0.01 if np.isnan(i) else i for i in measurements
+        ]
         particle_measurements = self._sense(particle)
         for z, z_hat in zip(particle_measurements, measurements):
             probability *= self._gaussian(z_hat, self._sigma_z, z)
