@@ -97,6 +97,7 @@ class ParticleFilter:
         unique_labels = set(labels) - {-1}
         if len(unique_labels) == 1:
             localized = True
+            self._particle_count = 75
         else:
             localized = False
 
@@ -168,9 +169,8 @@ class ParticleFilter:
         selected_indices = self.systematic_resample(normalised_weights)
         self._particles = list(self._particles[selected_indices])
 
-    @staticmethod
-    def systematic_resample(weights):
-        N = len(weights)
+    def systematic_resample(self, weights):
+        N = self._particle_count
         positions = (np.random.uniform() + np.arange(N)) / N
         cumulative_sum = np.cumsum(weights)
         indices = np.searchsorted(cumulative_sum, positions)
