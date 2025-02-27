@@ -272,8 +272,9 @@ class ParticleFilter:
         z_hat: list[float] = []
         n_rays: int = 16
         # TODO: 3.6. Complete the missing function body with your code.
-        self._lidar_rays(particle, tuple(range(n_rays)), 2 * np.pi / n_rays)
-
+        lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 2*np.pi/n_rays)
+        z_hat = [self._map.check_collision(lidar_ray)[1] for lidar_ray in lidar_rays]
+        
         return z_hat
 
     @staticmethod
