@@ -230,7 +230,7 @@ class ParticleFilterNode(LifecycleNode):
         msg = PoseStamped()
         msg.pose.position.x = x_h
         msg.pose.position.y = y_h
-        self.get_logger().warn(theta_h)
+        self.get_logger().warn(f'{theta_h}')
         w, x, y, z = euler2quat(0.0, 0.0, theta_h)
         msg.pose.orientation.w = w
         msg.pose.orientation.x = x

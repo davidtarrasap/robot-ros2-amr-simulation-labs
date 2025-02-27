@@ -24,8 +24,16 @@ class ParticleFilter:
         sensor_range_max: float = 8.0,
         sensor_range_min: float = 0.16,
         global_localization: bool = True,
-        initial_pose: tuple[float, float, float] = (float("nan"), float("nan"), float("nan")),
-        initial_pose_sigma: tuple[float, float, float] = (float("nan"), float("nan"), float("nan")),
+        initial_pose: tuple[float, float, float] = (
+            float("nan"),
+            float("nan"),
+            float("nan"),
+        ),
+        initial_pose_sigma: tuple[float, float, float] = (
+            float("nan"),
+            float("nan"),
+            float("nan"),
+        ),
     ):
         """Particle filter class initializer.
 
@@ -64,9 +72,9 @@ class ParticleFilter:
             particle_count, global_localization, initial_pose, initial_pose_sigma
         )
         self._figure, self._axes = plt.subplots(1, 1, figsize=(7, 7))
-        self._timestamp = datetime.datetime.now(pytz.timezone("Europe/Madrid")).strftime(
-            "%Y-%m-%d_%H-%M-%S"
-        )
+        self._timestamp = datetime.datetime.now(
+            pytz.timezone("Europe/Madrid")
+        ).strftime("%Y-%m-%d_%H-%M-%S")
 
     def compute_pose(self) -> tuple[bool, tuple[float, float, float]]:
         """Computes the pose estimate when the particles form a single DBSCAN cluster.
@@ -82,7 +90,7 @@ class ParticleFilter:
         # TODO: 3.10. Complete the missing function body with your code.
         localized: bool = False
         pose: tuple[float, float, float] = (float("inf"), float("inf"), float("inf"))
-        
+
         return localized, pose
 
     def move(self, v: float, w: float) -> None:
@@ -97,20 +105,36 @@ class ParticleFilter:
 
         # TODO: 3.5. Complete the function body with your code.
         for i in range(self._particles.shape[0]):
-            if abs(w) < 1e-6:  
+            if abs(w) < 1e-6:
                 # Straight line motion equations
-                self._particles[i][0] += v * np.cos(self._particles[i][2]) * self._dt + random.gauss(0, self._sigma_v)
-                self._particles[i][1] += v * np.sin(self._particles[i][2]) * self._dt + random.gauss(0, self._sigma_v)
-                self._particles[i][2] = (self._particles[i][2] + random.gauss(0, self._sigma_w)) % (2*np.pi)
+                self._particles[i][0] += v * np.cos(
+                    self._particles[i][2]
+                ) * self._dt + random.gauss(0, self._sigma_v)
+                self._particles[i][1] += v * np.sin(
+                    self._particles[i][2]
+                ) * self._dt + random.gauss(0, self._sigma_v)
+                self._particles[i][2] = (
+                    self._particles[i][2] + random.gauss(0, self._sigma_w)
+                ) % (2 * np.pi)
             else:
                 # Circular motion equations
-                self._particles[i][0] += (v/w)*(-np.sin(self._particles[i][2]) + np.sin(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
-                self._particles[i][1] += (v/w)*(np.cos(self._particles[i][2]) - np.cos(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
-                self._particles[i][2] = (self._particles[i][2] + w*self._dt + random.gauss(0, self._sigma_w)) % (2*np.pi)
+                self._particles[i][0] += (v / w) * (
+                    -np.sin(self._particles[i][2])
+                    + np.sin(self._particles[i][2] + w * self._dt)
+                ) + random.gauss(0, self._sigma_v)
+                self._particles[i][1] += (v / w) * (
+                    np.cos(self._particles[i][2])
+                    - np.cos(self._particles[i][2] + w * self._dt)
+                ) + random.gauss(0, self._sigma_v)
+                self._particles[i][2] = (
+                    self._particles[i][2]
+                    + w * self._dt
+                    + random.gauss(0, self._sigma_w)
+                ) % (2 * np.pi)
             # self._particles[i][0] += -1*(v/w)*(np.sin(self._particles[i][2]) + np.sin(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
             # self._particles[i][1] += (v/w)*(np.cos(self._particles[i][2]) - np.cos(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
             # self._particles[i][2] = self._particles[i][2] + w*self._dt + random.gauss(0, self._sigma_w) % 2*np.pi
-        
+
     def resample(self, measurements: list[float]) -> None:
         """Samples a new set of particles.
 
@@ -120,7 +144,7 @@ class ParticleFilter:
         """
         # TODO: 3.9. Complete the function body with your code (i.e., replace the pass statement).
         pass
-        
+
     def plot(self, axes, orientation: bool = True):
         """Draws particles.
 
@@ -221,15 +245,19 @@ class ParticleFilter:
 
         # TODO: 3.4. Complete the missing function body with your code.
         for i in range(particle_count):
-            x, y = initial_pose[0] + random.gauss(initial_pose[0], initial_pose_sigma[0]), initial_pose[1] + random.gauss(initial_pose[1], initial_pose_sigma[1])
+            x, y = initial_pose[0] + random.gauss(
+                0, initial_pose_sigma[0]
+            ), initial_pose[1] + random.gauss(initial_pose[1], initial_pose_sigma[1])
             while not self._map.contains((x, y)):
-                x, y = initial_pose[0] + random.gauss(initial_pose[0], initial_pose_sigma[0]), initial_pose[1] + random.gauss(initial_pose[1], initial_pose_sigma[1])
+                x, y = initial_pose[0] + random.gauss(
+                    0, initial_pose_sigma[0]
+                ), initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
             if global_localization:
-                theta = random.randint(0, 3)*np.pi/2
+                theta = random.randint(0, 3) * np.pi / 2
             else:
-                theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % 2*np.pi
+                theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % 2 * np.pi
             particles[i, :] = np.array([x, y, theta])
-        
+
         return particles
 
     def _sense(self, particle: tuple[float, float, float]) -> list[float]:
@@ -244,8 +272,8 @@ class ParticleFilter:
         z_hat: list[float] = []
         n_rays: int = 16
         # TODO: 3.6. Complete the missing function body with your code.
-        self._lidar_rays(particle, tuple(range(n_rays)), 2*np.pi/n_rays)
-        
+        self._lidar_rays(particle, tuple(range(n_rays)), 2 * np.pi / n_rays)
+
         return z_hat
 
     @staticmethod
@@ -262,10 +290,13 @@ class ParticleFilter:
 
         """
         # TODO: 3.7. Complete the function body (i.e., replace the code below).
-        return np.exp(-0.5*((x-mu)/sigma)**2)/(sigma*np.sqrt(2*np.pi))
-        
+        return np.exp(-0.5 * ((x - mu) / sigma) ** 2) / (sigma * np.sqrt(2 * np.pi))
+
     def _lidar_rays(
-        self, pose: tuple[float, float, float], indices: tuple[float], degree_increment: float = 1.5
+        self,
+        pose: tuple[float, float, float],
+        indices: tuple[float],
+        degree_increment: float = 1.5,
     ) -> list[list[tuple[float, float]]]:
         """Determines the simulated LiDAR ray segments for a given robot pose.
 
@@ -317,6 +348,8 @@ class ParticleFilter:
 
         # TODO: 3.8. Complete the missing function body with your code.
         measurements[np.isnan(measurements)] = self._sensor_range_min - 0.01
-        
-        
+        particle_measurements = self._sense(particle)
+        for z, z_hat in zip(particle_measurements, measurements):
+            probability *= self._gaussian(z_hat, self._sigma_z, z)
+
         return probability
