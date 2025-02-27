@@ -97,7 +97,7 @@ class ParticleFilter:
                 for particle in self._particles
             ]
         )
-        clusters = DBSCAN(eps=0.3, min_samples=10).fit(tetra_particles)
+        clusters = DBSCAN(eps=0.3, min_samples=5).fit(tetra_particles)
         labels = clusters.labels_
         unique_labels = set(labels) - {-1}
         if len(unique_labels) == 1:
@@ -180,13 +180,20 @@ class ParticleFilter:
         W = sum(unnormalised_weights)
         normalised_weights = np.array(unnormalised_weights) / W
         selected_indices = self.systematic_resample(normalised_weights)
+        # selected_indices = self.multinomial_resample(normalised_weights)
         self._particles = self._particles[selected_indices]
+        rclpy.logging.get_logger("Resampling").warn(f"{selected_indices}")
 
     def systematic_resample(self, weights):
         N = self._particle_count
         positions = (np.random.uniform() + np.arange(N)) / N
         cumulative_sum = np.cumsum(weights)
         indices = np.searchsorted(cumulative_sum, positions)
+        return indices
+
+    def multinomial_resample(self, weights):
+        N = self._particle_count
+        indices = np.random.choice(np.arange(N), size=N, p=weights)
         return indices
 
     def plot(self, axes, orientation: bool = True):
@@ -397,14 +404,18 @@ class ParticleFilter:
             float: Probability.
 
         """
-        probability = 1.0
+        probability = 0.0
 
         # TODO: 3.8. Complete the missing function body with your code.
         measurements = [
             self._sensor_range_min - 0.01 if np.isnan(i) else i for i in measurements
         ]
         particle_measurements = self._sense(particle)
-        for z, z_hat in zip(particle_measurements, measurements):
-            probability *= self._gaussian(z_hat, self._sigma_z, z)
+        particle_measurements = [
+            self._sensor_range_min - 0.01 if np.isnan(m) else m
+            for m in particle_measurements
+        ]
+        for z, z_hat in zip(measurements, particle_measurements):
+            probability += np.log(self._gaussian(z_hat, self._sigma_z, z))
 
-        return probability
+        return np.exp(probability)
