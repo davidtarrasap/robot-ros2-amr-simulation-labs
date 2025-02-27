@@ -143,7 +143,22 @@ class ParticleFilter:
 
         """
         # TODO: 3.9. Complete the function body with your code (i.e., replace the pass statement).
-        pass
+        unnormalised_weights = [
+            self._measurement_probability(measurements, particle)
+            for particle in self._particles
+        ]
+        W = sum(unnormalised_weights)
+        normalised_weights = list(np.array(unnormalised_weights) / W)
+        selected_indices = self.systematic_resample(normalised_weights)
+        self._particles = self._particles[selected_indices]
+
+    @staticmethod
+    def systematic_resample(weights):
+        N = len(weights)
+        positions = (np.random.uniform() + np.arange(N)) / N
+        cumulative_sum = np.cumsum(weights)
+        indices = np.searchsorted(cumulative_sum, positions)
+        return indices
 
     def plot(self, axes, orientation: bool = True):
         """Draws particles.
@@ -272,9 +287,11 @@ class ParticleFilter:
         z_hat: list[float] = []
         n_rays: int = 16
         # TODO: 3.6. Complete the missing function body with your code.
-        lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 2*np.pi/n_rays)
+        lidar_rays = self._lidar_rays(
+            particle, tuple(range(n_rays)), 2 * np.pi / n_rays
+        )
         z_hat = [self._map.check_collision(lidar_ray)[1] for lidar_ray in lidar_rays]
-        
+
         return z_hat
 
     @staticmethod
