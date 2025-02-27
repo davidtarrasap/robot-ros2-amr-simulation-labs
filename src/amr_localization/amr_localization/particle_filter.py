@@ -97,9 +97,19 @@ class ParticleFilter:
 
         # TODO: 3.5. Complete the function body with your code.
         for i in range(self._particles.shape[0]):
-            self._particles[i][0] += -1*(v/w)*(np.sin(self._particles[i][2]) + np.sin(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
-            self._particles[i][1] += (v/w)*(np.cos(self._particles[i][2]) - np.cos(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
-            self._particles[i][2] = self._particles[i][2] + w*self._dt + random.gauss(0, self._sigma_w) % 2*np.pi
+            if abs(w) < 1e-6:  
+                # Straight line motion equations
+                self._particles[i][0] += v * np.cos(self._particles[i][2]) * self._dt + random.gauss(0, self._sigma_v)
+                self._particles[i][1] += v * np.sin(self._particles[i][2]) * self._dt + random.gauss(0, self._sigma_v)
+                self._particles[i][2] = (self._particles[i][2] + random.gauss(0, self._sigma_w)) % (2*np.pi)
+            else:
+                # Circular motion equations
+                self._particles[i][0] += (v/w)*(-np.sin(self._particles[i][2]) + np.sin(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
+                self._particles[i][1] += (v/w)*(np.cos(self._particles[i][2]) - np.cos(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
+                self._particles[i][2] = (self._particles[i][2] + w*self._dt + random.gauss(0, self._sigma_w)) % (2*np.pi)
+            # self._particles[i][0] += -1*(v/w)*(np.sin(self._particles[i][2]) + np.sin(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
+            # self._particles[i][1] += (v/w)*(np.cos(self._particles[i][2]) - np.cos(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
+            # self._particles[i][2] = self._particles[i][2] + w*self._dt + random.gauss(0, self._sigma_w) % 2*np.pi
         
     def resample(self, measurements: list[float]) -> None:
         """Samples a new set of particles.
@@ -252,7 +262,7 @@ class ParticleFilter:
 
         """
         # TODO: 3.7. Complete the function body (i.e., replace the code below).
-        return 0.0
+        return np.exp(-0.5*((x-mu)/sigma)**2)/(sigma*np.sqrt(2*np.pi))
         
     def _lidar_rays(
         self, pose: tuple[float, float, float], indices: tuple[float], degree_increment: float = 1.5
@@ -306,5 +316,7 @@ class ParticleFilter:
         probability = 1.0
 
         # TODO: 3.8. Complete the missing function body with your code.
+        measurements[np.isnan(measurements)] = self._sensor_range_min - 0.01
+        
         
         return probability
