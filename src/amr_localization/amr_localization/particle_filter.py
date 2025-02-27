@@ -91,8 +91,13 @@ class ParticleFilter:
 
         """
         # TODO: 3.10. Complete the missing function body with your code.
-        tetra_particles = [[particle[0], particle[1], np.cos(particle[2]), np.sin(particle[2])] for particle in self._particles]
-        clusters = DBSCAN(eps=0.1, min_samples=10).fit(tetra_particles)
+        tetra_particles = np.array(
+            [
+                [particle[0], particle[1], np.cos(particle[2]), np.sin(particle[2])]
+                for particle in self._particles
+            ]
+        )
+        clusters = DBSCAN(eps=0.3, min_samples=10).fit(tetra_particles)
         labels = clusters.labels_
         unique_labels = set(labels) - {-1}
         if len(unique_labels) == 1:
@@ -102,11 +107,19 @@ class ParticleFilter:
             localized = False
 
         most_frequent_label = max(unique_labels, key=lambda x: len(labels[labels == x]))
-        centroid_most_frequent_label = np.mean(tetra_particles[labels == most_frequent_label])
+        centroid_most_frequent_label = np.mean(
+            tetra_particles[labels == most_frequent_label], axis=0
+        )
 
-        pose_theta = np.arctan2(centroid_most_frequent_label[3], centroid_most_frequent_label[2])
+        pose_theta = np.arctan2(
+            centroid_most_frequent_label[3], centroid_most_frequent_label[2]
+        )
 
-        pose: tuple[float, float, float] = (centroid_most_frequent_label[0], centroid_most_frequent_label[1], pose_theta)
+        pose: tuple[float, float, float] = (
+            centroid_most_frequent_label[0],
+            centroid_most_frequent_label[1],
+            pose_theta,
+        )
 
         return localized, pose
 
@@ -167,7 +180,7 @@ class ParticleFilter:
         W = sum(unnormalised_weights)
         normalised_weights = np.array(unnormalised_weights) / W
         selected_indices = self.systematic_resample(normalised_weights)
-        self._particles = list(self._particles[selected_indices])
+        self._particles = self._particles[selected_indices]
 
     def systematic_resample(self, weights):
         N = self._particle_count
