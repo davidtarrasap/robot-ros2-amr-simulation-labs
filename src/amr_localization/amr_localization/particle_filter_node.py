@@ -239,7 +239,7 @@ class ParticleFilterNode(LifecycleNode):
             msg.pose.orientation.x = x
             msg.pose.orientation.y = y
             msg.pose.orientation.z = z
-            msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.stamp = self.get_clock().now().to_msg()
 
         self._pose_publisher.publish(msg)
 
