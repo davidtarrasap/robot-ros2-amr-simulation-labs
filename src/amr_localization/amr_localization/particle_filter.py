@@ -23,7 +23,7 @@ class ParticleFilter:
         particle_count: int,
         sigma_v: float = 0.05,
         sigma_w: float = 0.1,
-        sigma_z: float = 0.2,
+        sigma_z: float = 0.1,
         sensor_range_max: float = 8.0,
         sensor_range_min: float = 0.16,
         global_localization: bool = True,
@@ -97,7 +97,7 @@ class ParticleFilter:
                 for particle in self._particles
             ]
         )
-        clusters = DBSCAN(eps=0.3, min_samples=5).fit(tetra_particles)
+        clusters = DBSCAN(eps=0.2, min_samples=10).fit(tetra_particles)
         labels = clusters.labels_
         unique_labels = set(labels) - {-1}
         if len(unique_labels) == 1:
@@ -132,9 +132,11 @@ class ParticleFilter:
 
         """
         self._iteration += 1
+        rclpy.logging.get_logger("Particles").warn(f"Theta: {self._particles[:5,2]}")
 
         # TODO: 3.5. Complete the function body with your code.
         for i in range(self._particles.shape[0]):
+            earlier_particle = self._particles[i].copy()
             if abs(w) < 1e-6:
                 # Straight line motion equations
                 self._particles[i][0] += v * np.cos(
@@ -161,9 +163,19 @@ class ParticleFilter:
                     + w * self._dt
                     + random.gauss(0, self._sigma_w)
                 ) % (2 * np.pi)
-            # self._particles[i][0] += -1*(v/w)*(np.sin(self._particles[i][2]) + np.sin(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
-            # self._particles[i][1] += (v/w)*(np.cos(self._particles[i][2]) - np.cos(self._particles[i][2] + w*self._dt)) + random.gauss(0, self._sigma_v)
-            # self._particles[i][2] = self._particles[i][2] + w*self._dt + random.gauss(0, self._sigma_w) % 2*np.pi
+
+            collision, _ = self._map.check_collision(
+                [
+                    (earlier_particle[0], earlier_particle[1]),
+                    (self._particles[i][0], self._particles[i][1]),
+                ]
+            )
+            # Move particles outside the map to the border
+            if collision and not self._map.contains(
+                (self._particles[i][0], self._particles[i][1])
+            ):
+                self._particles[i][0] = collision[0]
+                self._particles[i][1] = collision[1]
 
     def resample(self, measurements: list[float]) -> None:
         """Samples a new set of particles.
@@ -182,7 +194,7 @@ class ParticleFilter:
         selected_indices = self.systematic_resample(normalised_weights)
         # selected_indices = self.multinomial_resample(normalised_weights)
         self._particles = self._particles[selected_indices]
-        rclpy.logging.get_logger("Resampling").warn(f"{selected_indices}")
+        # rclpy.logging.get_logger("Resampling").warn(f"{selected_indices}")
 
     def systematic_resample(self, weights):
         N = self._particle_count
@@ -303,16 +315,14 @@ class ParticleFilter:
                     x, y = (2 * random.random() - 1 for _ in range(2))
                 theta = random.randint(0, 3) * np.pi / 2
             else:
-                x, y = initial_pose[0] + random.gauss(
-                    0, initial_pose_sigma[0]
-                ), initial_pose[1] + random.gauss(
-                    initial_pose[1], initial_pose_sigma[1]
-                )
+                x = initial_pose[0] + random.gauss(0, initial_pose_sigma[0])
+                y = initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
                 while not self._map.contains((x, y)):
-                    x, y = initial_pose[0] + random.gauss(
-                        0, initial_pose_sigma[0]
-                    ), initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
-                theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % 2 * np.pi
+                    x = initial_pose[0] + random.gauss(0, initial_pose_sigma[0])
+                    y = initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
+                theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % (
+                    2 * np.pi
+                )
             particles[i, :] = np.array([x, y, theta])
 
         return particles
@@ -329,9 +339,7 @@ class ParticleFilter:
         z_hat: list[float] = []
         n_rays: int = 16
         # TODO: 3.6. Complete the missing function body with your code.
-        lidar_rays = self._lidar_rays(
-            particle, tuple(range(n_rays)), 2 * np.pi / n_rays
-        )
+        lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
         z_hat = [self._map.check_collision(lidar_ray)[1] for lidar_ray in lidar_rays]
 
         return z_hat
@@ -415,7 +423,9 @@ class ParticleFilter:
             self._sensor_range_min - 0.01 if np.isnan(m) else m
             for m in particle_measurements
         ]
-        for z, z_hat in zip(measurements, particle_measurements):
-            probability += np.log(self._gaussian(z_hat, self._sigma_z, z))
+        for actual, predicted in zip(measurements, particle_measurements):
+            probability += np.log(
+                self._gaussian(mu=predicted, sigma=self._sigma_z, x=actual)
+            )
 
         return np.exp(probability)
