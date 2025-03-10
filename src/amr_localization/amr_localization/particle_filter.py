@@ -23,7 +23,7 @@ class ParticleFilter:
         particle_count: int,
         sigma_v: float = 0.05,
         sigma_w: float = 0.1,
-        sigma_z: float = 0.1,
+        sigma_z: float = 0.15,
         sensor_range_max: float = 8.0,
         sensor_range_min: float = 0.16,
         global_localization: bool = True,
@@ -97,7 +97,7 @@ class ParticleFilter:
                 for particle in self._particles
             ]
         )
-        clusters = DBSCAN(eps=0.2, min_samples=10).fit(tetra_particles)
+        clusters = DBSCAN(eps=0.2, min_samples=5).fit(tetra_particles)
         labels = clusters.labels_
         unique_labels = set(labels) - {-1}
         if len(unique_labels) == 1:
@@ -132,7 +132,6 @@ class ParticleFilter:
 
         """
         self._iteration += 1
-        rclpy.logging.get_logger("Particles").warn(f"Theta: {self._particles[:5,2]}")
 
         # TODO: 3.5. Complete the function body with your code.
         for i in range(self._particles.shape[0]):
@@ -337,11 +336,22 @@ class ParticleFilter:
 
         """
         z_hat: list[float] = []
-        n_rays: int = 16
+        n_rays: int = 18
         # TODO: 3.6. Complete the missing function body with your code.
         lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
-        z_hat = [self._map.check_collision(lidar_ray)[1] for lidar_ray in lidar_rays]
-
+        z_hat = [
+            self._map.check_collision(lidar_ray, compute_distance=True)[1]
+            for lidar_ray in lidar_rays
+        ]
+        z_hat = [
+            (
+                self._sensor_range_min - 0.01
+                if np.isnan(i) or i < self._sensor_range_min
+                else i
+            )
+            for i in z_hat
+        ]
+        # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
         return z_hat
 
     @staticmethod
@@ -423,7 +433,10 @@ class ParticleFilter:
             self._sensor_range_min - 0.01 if np.isnan(m) else m
             for m in particle_measurements
         ]
-        for actual, predicted in zip(measurements, particle_measurements):
+        for actual, predicted in zip(
+            measurements[:: len(measurements) // len(particle_measurements)],
+            particle_measurements,
+        ):
             probability += np.log(
                 self._gaussian(mu=predicted, sigma=self._sigma_z, x=actual)
             )
