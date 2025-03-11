@@ -39,8 +39,8 @@ class TurtleBot3Burger(Robot):
 
         """
         # Calculate the angular speed of each wheel [rad/s]
-        left_wheel_speed = (v - self.TRACK * w) / self.WHEEL_RADIUS
-        right_wheel_speed = (v + self.TRACK * w) / self.WHEEL_RADIUS
+        left_wheel_speed = (v - self.TRACK * w / 2) / self.WHEEL_RADIUS
+        right_wheel_speed = (v + self.TRACK * w / 2) / self.WHEEL_RADIUS
         # Scale the speeds if any of them is larger than the maximum admissible
         faster_wheel_speed = max(left_wheel_speed, right_wheel_speed)
         if faster_wheel_speed > self.WHEEL_SPEED_MAX:
@@ -117,7 +117,7 @@ class TurtleBot3Burger(Robot):
         z_w = (
             (right_wheel_angular_derivative - left_wheel_angular_derivative)
             * self.WHEEL_RADIUS
-            / (2 * self.TRACK)
+            / (self.TRACK)
         )
 
         return z_v, z_w

@@ -1,5 +1,6 @@
 import rclpy
 from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
+import rclpy.logging
 from rclpy.qos import (
     QoSProfile,
     QoSDurabilityPolicy,
@@ -19,6 +20,13 @@ import traceback
 from transforms3d.euler import euler2quat
 
 from amr_localization.particle_filter import ParticleFilter
+
+import cProfile
+import pstats
+import io
+
+# Create profilers as class variables
+profilers = {"motion": cProfile.Profile(), "measurement": cProfile.Profile()}
 
 
 class ParticleFilterNode(LifecycleNode):
@@ -185,9 +193,11 @@ class ParticleFilterNode(LifecycleNode):
         pose = (float("inf"), float("inf"), float("inf"))
 
         if self._localized or not self._steps % self._steps_btw_sense_updates:
+            # profilers["measurement"].enable()
             start_time = time.perf_counter()
             self._particle_filter.resample(z_us)
             sense_time = time.perf_counter() - start_time
+            # profilers["measurement"].disable()
 
             self.get_logger().info(f"Sense step time: {sense_time:6.3f} s")
 
@@ -209,9 +219,11 @@ class ParticleFilterNode(LifecycleNode):
             z_v: Odometric estimate of the linear velocity of the robot center [m/s].
             z_w: Odometric estimate of the angular velocity of the robot center [rad/s].
         """
+        # profilers["motion"].enable()
         start_time = time.perf_counter()
         self._particle_filter.move(z_v, z_w)
         move_time = time.perf_counter() - start_time
+        # profilers["motion"].disable()
 
         self.get_logger().info(f"Move step time: {move_time:7.3f} s")
 
@@ -252,6 +264,18 @@ def main(args=None):
         rclpy.spin(particle_filter_node)
     except KeyboardInterrupt:
         pass
+
+    # print("\n--- Motion Step Profiling Results ---")
+    # s = io.StringIO()
+    # ps = pstats.Stats(profilers["motion"], stream=s).sort_stats("cumulative")
+    # ps.print_stats(20)  # Print top 20 functions by cumulative time
+    # rclpy.logging.get_logger("PROFILING").info(s.getvalue())
+
+    # print("\n--- Measurement Step Profiling Results ---")
+    # s = io.StringIO()
+    # ps = pstats.Stats(profilers["measurement"], stream=s).sort_stats("cumulative")
+    # ps.print_stats(20)  # Print top 20 functions by cumulative time
+    # rclpy.logging.get_logger("PROFILING").info(s.getvalue())
 
     particle_filter_node.destroy_node()
     rclpy.try_shutdown()

@@ -24,7 +24,7 @@ class WallFollower:
         self._front_stop_distance: float = 0.0
         self._tol = 0.01
         self._lidar_to_chassis_distance: float = 0.03
-        self._lidar_center_offset = 0.02
+        self._lidar_center_offset = 0.0075
         self._angle_turned: float = 0.0
 
         # -- Parameters to compute w --

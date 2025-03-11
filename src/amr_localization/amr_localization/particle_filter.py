@@ -23,7 +23,7 @@ class ParticleFilter:
         particle_count: int,
         sigma_v: float = 0.05,
         sigma_w: float = 0.1,
-        sigma_z: float = 0.15,
+        sigma_z: float = 0.2,
         sensor_range_max: float = 8.0,
         sensor_range_min: float = 0.16,
         global_localization: bool = True,
@@ -135,33 +135,33 @@ class ParticleFilter:
 
         # TODO: 3.5. Complete the function body with your code.
         for i in range(self._particles.shape[0]):
+            noise_v = v + random.gauss(0, self._sigma_v)
+            noise_w = w + random.gauss(0, self._sigma_w)
             earlier_particle = self._particles[i].copy()
             if abs(w) < 1e-6:
                 # Straight line motion equations
-                self._particles[i][0] += v * np.cos(
-                    self._particles[i][2]
-                ) * self._dt + random.gauss(0, self._sigma_v)
-                self._particles[i][1] += v * np.sin(
-                    self._particles[i][2]
-                ) * self._dt + random.gauss(0, self._sigma_v)
+                self._particles[i][0] += (
+                    noise_v * np.cos(self._particles[i][2]) * self._dt
+                )
+                self._particles[i][1] += (
+                    noise_v * np.sin(self._particles[i][2]) * self._dt
+                )
                 self._particles[i][2] = (
-                    self._particles[i][2] + random.gauss(0, self._sigma_w)
+                    self._particles[i][2] + random.gauss(0, self._sigma_w) * self._dt
                 ) % (2 * np.pi)
             else:
                 # Circular motion equations
-                self._particles[i][0] += (v / w) * (
+                self._particles[i][0] += (noise_v / noise_w) * (
                     -np.sin(self._particles[i][2])
-                    + np.sin(self._particles[i][2] + w * self._dt)
-                ) + random.gauss(0, self._sigma_v)
-                self._particles[i][1] += (v / w) * (
+                    + np.sin(self._particles[i][2] + noise_w * self._dt)
+                )
+                self._particles[i][1] += (noise_v / noise_w) * (
                     np.cos(self._particles[i][2])
-                    - np.cos(self._particles[i][2] + w * self._dt)
-                ) + random.gauss(0, self._sigma_v)
-                self._particles[i][2] = (
-                    self._particles[i][2]
-                    + w * self._dt
-                    + random.gauss(0, self._sigma_w)
-                ) % (2 * np.pi)
+                    - np.cos(self._particles[i][2] + noise_w * self._dt)
+                )
+                self._particles[i][2] = (self._particles[i][2] + noise_w * self._dt) % (
+                    2 * np.pi
+                )
 
             collision, _ = self._map.check_collision(
                 [
@@ -336,7 +336,7 @@ class ParticleFilter:
 
         """
         z_hat: list[float] = []
-        n_rays: int = 18
+        n_rays: int = 9
         # TODO: 3.6. Complete the missing function body with your code.
         lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
         z_hat = [
