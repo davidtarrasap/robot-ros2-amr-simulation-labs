@@ -157,7 +157,16 @@ class PRM:
 
         """
         # TODO: 4.5. Complete the function body (i.e., load smoothed_path).
-        smoothed_path: list[tuple[float, float]] = []
+        smoothed_path: list[tuple[float, float]] = path.copy()
+        total_change = float("inf")
+        while total_change > tolerance:
+            total_change = 0
+            for i in range(1, len(smoothed_path) - 1):
+                change = data_weight * (path[i] - smoothed_path[i]) + smooth_weight * (
+                    smoothed_path[i + 1] + smoothed_path[i - 1] - 2 * smoothed_path[i]
+                )
+                smoothed_path[i] = smoothed_path[i] + change
+                total_change += change
 
         return smoothed_path
 
