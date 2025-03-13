@@ -243,9 +243,9 @@ class PRM:
         """
         # TODO: 4.2. Complete the missing function body with your code.
         points = np.array(list(graph.keys()))
-        kdtree = scipy.spatial.cKDTree(points)
+        self._kdtree = scipy.spatial.cKDTree(points)
         for point in points:
-            close_points = kdtree.query_ball_point(point, connection_distance)
+            close_points = self._kdtree.query_ball_point(point, connection_distance)
             filtered_close_points = [
                 p for p in close_points if not self._map.crosses(point, p)
             ]
