@@ -85,11 +85,49 @@ class PRM:
         ancestors: dict[tuple[float, float], tuple[float, float]] = (
             {}
         )  # {(x, y: (x_prev, y_prev)}
+        start_index = 1
+        _, indices = self._kdtree.query(start, start_index)
+        start_node = tuple(self._kdtree.data[indices])
+        while self._map.crosses(start, start_node):
+            start_index += 1
+            _, indices = self._kdtree.query(start, start_index)
+            start_node = tuple(
+                self._kdtree.data[indices[-1]]
+            )  # Take the last one if multiple
+        goal_index = 1
+        _, indices = self._kdtree.query(start, start_index)
+        goal_node = tuple(self._kdtree.data[indices])
+        while self._map.crosses(goal, goal_node):
+            goal_index += 1
+            _, indices = self._kdtree.query(goal, goal_index)
+            goal_node = tuple(
+                self._kdtree.data[indices[-1]]
+            )  # Take the last one if multiple
 
         # TODO: 4.3. Complete the function body (i.e., replace the code below).
-        path: list[tuple[float, float]] = []
+        h_score = lambda x: np.sqrt((x[0] - goal[0]) ** 2 + (x[1] - goal[1]) ** 2)
+        values = {start: h_score(start)}
 
-        return path
+        costs: dict[tuple[float, float], int] = {start: 0}
+
+        while values:
+            current_node = min(values, key=lambda x: values[x])
+
+            del values[current_node]
+
+            if goal == current_node:
+                return [start] + self._reconstruct_path(start, goal, ancestors) + [goal]
+            adjacent = self._graph[current_node]
+            for neighbor in adjacent:
+                hypothetical_value = costs[current_node] + 1 + h_score(neighbor)
+                if neighbor not in costs or hypothetical_value < values.get(
+                    neighbor, -1
+                ):
+                    values[neighbor] = hypothetical_value
+                    costs[neighbor] = costs[current_node] + 1
+                    ancestors[neighbor] = current_node
+
+        return None
 
     @staticmethod
     def smooth_path(
@@ -311,7 +349,7 @@ class PRM:
                     y = (y_max - y_min) * random.random() + y_min
 
                 graph[(round(x, 4), round(y, 4))] = []
-        
+
         return graph
 
     def _reconstruct_path(
@@ -334,8 +372,12 @@ class PRM:
         path: list[tuple[float, float]] = []
 
         # TODO: 4.4. Complete the missing function body with your code.
+        current_node = goal
+        while current_node in ancestors:
+            path.append(current_node)
+            current_node = ancestors[current_node]
 
-        return path
+        return path[::-1]
 
 
 if __name__ == "__main__":
