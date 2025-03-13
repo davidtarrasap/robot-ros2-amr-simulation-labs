@@ -296,7 +296,18 @@ class PRM:
         graph: dict[tuple[float, float], list[tuple[float, float]]] = {}
 
         # TODO: 4.1. Complete the missing function body with your code.
+        x_min, y_min, x_max, y_max = self._map.bounds()
+        if use_grid:
+            for x in range(x_min, x_max, grid_size):
+                for y in range(y_min, y_max, grid_size):
+                    graph[(x, y)] = []
+        else:
+            for _ in range(node_count):
+                x = (x_max - x_min) * random.random() + x_min
+                y = (y_max - y_min) * random.random() + y_min
 
+                graph[(round(x, 4), round(y, 4))] = []
+        
         return graph
 
     def _reconstruct_path(
