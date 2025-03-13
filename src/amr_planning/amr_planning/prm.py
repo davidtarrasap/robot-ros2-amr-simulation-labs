@@ -4,6 +4,7 @@ import os
 import pytz
 import random
 import time
+import scipy.spatial
 
 # This try-except enables local debugging of the PRM class
 try:
@@ -47,17 +48,19 @@ class PRM:
             use_regions=False,
         )
 
-        self._graph: dict[tuple[float, float], list[tuple[float, float]]] = self._create_graph(
-            use_grid,
-            node_count,
-            grid_size,
-            connection_distance,
+        self._graph: dict[tuple[float, float], list[tuple[float, float]]] = (
+            self._create_graph(
+                use_grid,
+                node_count,
+                grid_size,
+                connection_distance,
+            )
         )
 
         self._figure, self._axes = plt.subplots(1, 1, figsize=(7, 7))
-        self._timestamp = datetime.datetime.now(pytz.timezone("Europe/Madrid")).strftime(
-            "%Y-%m-%d_%H-%M-%S"
-        )
+        self._timestamp = datetime.datetime.now(
+            pytz.timezone("Europe/Madrid")
+        ).strftime("%Y-%m-%d_%H-%M-%S")
 
     def find_path(
         self, start: tuple[float, float], goal: tuple[float, float]
@@ -79,13 +82,15 @@ class PRM:
         if not self._map.contains(goal):
             raise ValueError("Goal location is outside the environment.")
 
-        ancestors: dict[tuple[float, float], tuple[float, float]] = {}  # {(x, y: (x_prev, y_prev)}
+        ancestors: dict[tuple[float, float], tuple[float, float]] = (
+            {}
+        )  # {(x, y: (x_prev, y_prev)}
 
         # TODO: 4.3. Complete the function body (i.e., replace the code below).
         path: list[tuple[float, float]] = []
 
         return path
-        
+
     @staticmethod
     def smooth_path(
         path: list[tuple[float, float]],
@@ -110,7 +115,7 @@ class PRM:
         """
         # TODO: 4.5. Complete the function body (i.e., load smoothed_path).
         smoothed_path: list[tuple[float, float]] = []
-        
+
         return smoothed_path
 
     def plot(
@@ -148,7 +153,9 @@ class PRM:
             y_val = [x[1] for x in path]
 
             axes.plot(x_val, y_val)  # Plot the path
-            axes.plot(x_val[1:-1], y_val[1:-1], "bo", markersize=4)  # Draw nodes as blue circles
+            axes.plot(
+                x_val[1:-1], y_val[1:-1], "bo", markersize=4
+            )  # Draw nodes as blue circles
 
         # Plot the smoothed path
         if smoothed_path:
@@ -156,7 +163,9 @@ class PRM:
             y_val = [x[1] for x in smoothed_path]
 
             axes.plot(x_val, y_val, "y")  # Plot the path
-            axes.plot(x_val[1:-1], y_val[1:-1], "yo", markersize=2)  # Draw nodes as yellow circles
+            axes.plot(
+                x_val[1:-1], y_val[1:-1], "yo", markersize=2
+            )  # Draw nodes as yellow circles
 
         if path or smoothed_path:
             axes.plot(
@@ -233,7 +242,15 @@ class PRM:
 
         """
         # TODO: 4.2. Complete the missing function body with your code.
-        
+        points = np.array(list(graph.keys()))
+        kdtree = scipy.spatial.cKDTree(points)
+        for point in points:
+            close_points = kdtree.query_ball_point(point, connection_distance)
+            filtered_close_points = [
+                p for p in close_points if not self._map.crosses(point, p)
+            ]
+            graph[point] = filtered_close_points
+
         return graph
 
     def _create_graph(
@@ -279,7 +296,7 @@ class PRM:
         graph: dict[tuple[float, float], list[tuple[float, float]]] = {}
 
         # TODO: 4.1. Complete the missing function body with your code.
-        
+
         return graph
 
     def _reconstruct_path(
@@ -302,7 +319,7 @@ class PRM:
         path: list[tuple[float, float]] = []
 
         # TODO: 4.4. Complete the missing function body with your code.
-        
+
         return path
 
 
@@ -314,7 +331,9 @@ if __name__ == "__main__":
 
     # Create the roadmap
     start_time = time.perf_counter()
-    prm = PRM(map_path, use_grid=True, node_count=250, grid_size=0.1, connection_distance=0.15)
+    prm = PRM(
+        map_path, use_grid=True, node_count=250, grid_size=0.1, connection_distance=0.15
+    )
     roadmap_creation_time = time.perf_counter() - start_time
 
     print(f"Roadmap creation time: {roadmap_creation_time:1.3f} s")
