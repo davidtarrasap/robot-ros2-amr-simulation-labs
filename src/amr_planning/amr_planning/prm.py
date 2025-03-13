@@ -85,6 +85,10 @@ class PRM:
         ancestors: dict[tuple[float, float], tuple[float, float]] = (
             {}
         )  # {(x, y: (x_prev, y_prev)}
+        
+        # TODO: 4.3. Complete the function body (i.e., replace the code below).
+
+        # Get Start Node (closest node to the start)
         start_index = 1
         _, indices = self._kdtree.query(start, start_index)
         start_node = tuple(self._kdtree.data[indices])
@@ -94,8 +98,10 @@ class PRM:
             start_node = tuple(
                 self._kdtree.data[indices[-1]]
             )  # Take the last one if multiple
+        
+        # Get Goal Node (closest node to the goal)
         goal_index = 1
-        _, indices = self._kdtree.query(start, start_index)
+        _, indices = self._kdtree.query(goal, goal_index)
         goal_node = tuple(self._kdtree.data[indices])
         while self._map.crosses(goal, goal_node):
             goal_index += 1
@@ -104,20 +110,48 @@ class PRM:
                 self._kdtree.data[indices[-1]]
             )  # Take the last one if multiple
 
-        # TODO: 4.3. Complete the function body (i.e., replace the code below).
+        dist = lambda x, y: np.sqrt((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2)
+        h_score = lambda x: dist(x, goal)
+
+        open_list: dict[tuple[float, float], tuple[float, float]] = {start_node: (h_score, 0.0)}
+        closed_list = set()
+
+        while open_list:
+            current_node = min(open_list, key=lambda x: open_list[x][0])
+
+            _, g = open_list[current_node]
+            del open_list[current_node]
+            closed_list.add(current_node)
+
+            adjacent = self._graph[current_node]
+            for neighbor in adjacent:
+                if neighbor not in open_list and neighbor not in closed_list:
+                    g_new = g + dist(current_node, neighbor)
+                    f_new = g_new + h_score(neighbor)
+                    open_list[neighbor] = (f_new, g_new)
+                    ancestors[neighbor] = current_node
+                    
+                    if goal_node == neighbor:
+                        return [start] + self._reconstruct_path(start_node, goal_node, ancestors) + [goal]
+            
+
+        return None
+    
+    def _find_path_legacy(self, start, goal, start_node, goal_node, ancestors):
+        
         h_score = lambda x: dist(x, goal)
         dist = lambda x, y: np.sqrt((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2)
-        values = {start: h_score(start)}
+        values = {start_node: h_score(start_node)}
 
-        costs: dict[tuple[float, float], int] = {start: 0}
+        costs: dict[tuple[float, float], int] = {start_node: 0}
 
         while values:
             current_node = min(values, key=lambda x: values[x])
 
             del values[current_node]
 
-            if goal == current_node:
-                return [start] + self._reconstruct_path(start, goal, ancestors) + [goal]
+            if goal_node == current_node:
+                return [start] + self._reconstruct_path(start_node, goal_node, ancestors) + [goal]
             adjacent = self._graph[current_node]
             for neighbor in adjacent:
                 hypothetical_value = (
@@ -131,7 +165,6 @@ class PRM:
                     values[neighbor] = hypothetical_value
                     costs[neighbor] = costs[current_node] + dist(current_node, neighbor)
                     ancestors[neighbor] = current_node
-
         return None
 
     @staticmethod
