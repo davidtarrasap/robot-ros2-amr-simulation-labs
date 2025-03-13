@@ -105,7 +105,8 @@ class PRM:
             )  # Take the last one if multiple
 
         # TODO: 4.3. Complete the function body (i.e., replace the code below).
-        h_score = lambda x: np.sqrt((x[0] - goal[0]) ** 2 + (x[1] - goal[1]) ** 2)
+        h_score = lambda x: dist(x, goal)
+        dist = lambda x, y: np.sqrt((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2)
         values = {start: h_score(start)}
 
         costs: dict[tuple[float, float], int] = {start: 0}
@@ -119,12 +120,16 @@ class PRM:
                 return [start] + self._reconstruct_path(start, goal, ancestors) + [goal]
             adjacent = self._graph[current_node]
             for neighbor in adjacent:
-                hypothetical_value = costs[current_node] + 1 + h_score(neighbor)
+                hypothetical_value = (
+                    costs[current_node]
+                    + dist(current_node, neighbor)
+                    + h_score(neighbor)
+                )
                 if neighbor not in costs or hypothetical_value < values.get(
                     neighbor, -1
                 ):
                     values[neighbor] = hypothetical_value
-                    costs[neighbor] = costs[current_node] + 1
+                    costs[neighbor] = costs[current_node] + dist(current_node, neighbor)
                     ancestors[neighbor] = current_node
 
         return None
