@@ -300,11 +300,15 @@ class PRM:
         if use_grid:
             for x in range(x_min, x_max, grid_size):
                 for y in range(y_min, y_max, grid_size):
-                    graph[(x, y)] = []
+                    if self._map.contains((x, y)):
+                        graph[(x, y)] = []
         else:
             for _ in range(node_count):
                 x = (x_max - x_min) * random.random() + x_min
                 y = (y_max - y_min) * random.random() + y_min
+                while (x, y) in graph or not self._map.contains((x, y)):
+                    x = (x_max - x_min) * random.random() + x_min
+                    y = (y_max - y_min) * random.random() + y_min
 
                 graph[(round(x, 4), round(y, 4))] = []
         
