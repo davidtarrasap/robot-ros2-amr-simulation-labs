@@ -1,3 +1,6 @@
+import numpy as np
+
+
 class PurePursuit:
     """Class to follow a path using a simple pure pursuit controller."""
 
@@ -27,8 +30,21 @@ class PurePursuit:
 
         """
         # TODO: 4.11. Complete the function body with your code (i.e., compute v and w).
-        v = 0.0
-        w = 0.0
+        if not self._path:
+            v = 0.0
+            w = 0.0
+        else:
+            x_l, y_l = self._find_target_point(x, y)
+            beta = np.arctan2(y_l - y, x_l - x)
+            alpha = beta - theta
+            l = np.sqrt((x_l - x) ** 2 + (y_l - y) ** 2)
+            r = l / (2 * np.sin(alpha))
+            if r > 0.1:
+                v = 0.0
+                w = np.sign(alpha) * 0.15
+            else:
+                v = 0.15
+                w = v / r
 
         return v, w
 
@@ -42,7 +58,9 @@ class PurePursuit:
         """Path setter."""
         self._path = value
 
-    def _find_closest_point(self, x: float, y: float) -> tuple[tuple[float, float], int]:
+    def _find_closest_point(
+        self, x: float, y: float
+    ) -> tuple[tuple[float, float], int]:
         """Find the closest path point to the current robot pose.
 
         Args:
@@ -77,7 +95,9 @@ class PurePursuit:
         target_xy = min(
             self._path[origin_idx:],
             key=lambda p: abs(
-                (p[0] - origin_xy[0]) ** 2 + (p[1] - origin_xy[1]) ** 2 - self._lookahead_distance
+                (p[0] - origin_xy[0]) ** 2
+                + (p[1] - origin_xy[1]) ** 2
+                - self._lookahead_distance
             ),
         )
 

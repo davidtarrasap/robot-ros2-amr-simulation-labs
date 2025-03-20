@@ -85,25 +85,25 @@ class PRM:
         ancestors: dict[tuple[float, float], tuple[float, float]] = (
             {}
         )  # {(x, y: (x_prev, y_prev)}
-        
+
         # TODO: 4.3. Complete the function body (i.e., replace the code below).
 
         # Get Start Node (closest node to the start)
         start_index = 1
         _, indices = self._kdtree.query(start, start_index)
         start_node = tuple(self._kdtree.data[indices])
-        while self._map.crosses(start, start_node):
+        while self._map.crosses([start, start_node]):
             start_index += 1
             _, indices = self._kdtree.query(start, start_index)
             start_node = tuple(
                 self._kdtree.data[indices[-1]]
             )  # Take the last one if multiple
-        
+
         # Get Goal Node (closest node to the goal)
         goal_index = 1
         _, indices = self._kdtree.query(goal, goal_index)
         goal_node = tuple(self._kdtree.data[indices])
-        while self._map.crosses(goal, goal_node):
+        while self._map.crosses([goal, goal_node]):
             goal_index += 1
             _, indices = self._kdtree.query(goal, goal_index)
             goal_node = tuple(
@@ -113,7 +113,9 @@ class PRM:
         dist = lambda x, y: np.sqrt((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2)
         h_score = lambda x: dist(x, goal)
 
-        open_list: dict[tuple[float, float], tuple[float, float]] = {start_node: (h_score, 0.0)}
+        open_list: dict[tuple[float, float], tuple[float, float]] = {
+            start_node: (h_score, 0.0)
+        }
         closed_list = set()
 
         while open_list:
@@ -130,15 +132,18 @@ class PRM:
                     f_new = g_new + h_score(neighbor)
                     open_list[neighbor] = (f_new, g_new)
                     ancestors[neighbor] = current_node
-                    
+
                     if goal_node == neighbor:
-                        return [start] + self._reconstruct_path(start_node, goal_node, ancestors) + [goal]
-            
+                        return (
+                            [start]
+                            + self._reconstruct_path(start_node, goal_node, ancestors)
+                            + [goal]
+                        )
 
         return None
-    
+
     def _find_path_legacy(self, start, goal, start_node, goal_node, ancestors):
-        
+
         h_score = lambda x: dist(x, goal)
         dist = lambda x, y: np.sqrt((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2)
         values = {start_node: h_score(start_node)}
@@ -151,7 +156,11 @@ class PRM:
             del values[current_node]
 
             if goal_node == current_node:
-                return [start] + self._reconstruct_path(start_node, goal_node, ancestors) + [goal]
+                return (
+                    [start]
+                    + self._reconstruct_path(start_node, goal_node, ancestors)
+                    + [goal]
+                )
             adjacent = self._graph[current_node]
             for neighbor in adjacent:
                 hypothetical_value = (
@@ -195,10 +204,10 @@ class PRM:
         while total_change > tolerance:
             total_change = 0
             for i in range(1, len(smoothed_path) - 1):
-                change = data_weight * (path[i] - smoothed_path[i]) + smooth_weight * (
-                    smoothed_path[i + 1] + smoothed_path[i - 1] - 2 * smoothed_path[i]
+                change = data_weight * (np.array(path[i]) - np.array(smoothed_path[i])) + smooth_weight * (
+                    np.array(smoothed_path[i + 1]) + np.array(smoothed_path[i - 1]) - 2 * (smoothed_path[i])
                 )
-                smoothed_path[i] = smoothed_path[i] + change
+                smoothed_path[i] = tuple(np.array(smoothed_path[i]) + change)
                 total_change += change
 
         return smoothed_path
@@ -329,12 +338,24 @@ class PRM:
         # TODO: 4.2. Complete the missing function body with your code.
         points = np.array(list(graph.keys()))
         self._kdtree = scipy.spatial.cKDTree(points)
-        for point in points:
-            close_points = self._kdtree.query_ball_point(point, connection_distance)
-            filtered_close_points = [
-                p for p in close_points if not self._map.crosses(point, p)
-            ]
-            graph[point] = filtered_close_points
+        for point in graph.keys():
+            point_tuple = tuple(point) if not isinstance(point, tuple) else point
+
+            close_indices = self._kdtree.query_ball_point(point, connection_distance)
+
+            connections = []
+            for idx in close_indices:
+                neighbor = tuple(points[idx])
+
+                # Skip self-connections
+                if neighbor == point_tuple:
+                    continue
+
+                # Check if there's a clear path between points
+                if not self._map.crosses([point_tuple, neighbor]):
+                    connections.append(neighbor)
+
+            graph[point_tuple] = connections
 
         return graph
 
@@ -383,8 +404,8 @@ class PRM:
         # TODO: 4.1. Complete the missing function body with your code.
         x_min, y_min, x_max, y_max = self._map.bounds()
         if use_grid:
-            for x in range(x_min, x_max, grid_size):
-                for y in range(y_min, y_max, grid_size):
+            for x in np.arange(x_min, x_max, grid_size):
+                for y in np.arange(y_min, y_max, grid_size):
                     if self._map.contains((x, y)):
                         graph[(x, y)] = []
         else:
