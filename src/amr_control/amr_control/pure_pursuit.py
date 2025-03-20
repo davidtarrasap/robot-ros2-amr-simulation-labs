@@ -1,4 +1,7 @@
 import numpy as np
+import rclpy
+import rclpy.logging
+import matplotlib.pyplot as plt
 
 
 class PurePursuit:
@@ -37,12 +40,25 @@ class PurePursuit:
             (x_c, y_c), origin_idx = self._find_closest_point(x, y)
             x_l, y_l = self._find_target_point((x_c, y_c), origin_idx)
             beta = np.arctan2(y_l - y, x_l - x)
-            alpha = beta - theta
+            plt.clf()
+            plt.plot(x_l, y_l, "ro")
+            plt.plot(x, y, "bo")
+            plt.plot(x_c, y_c, "go")
+            path_x, path_y = zip(*self._path)
+            plt.plot(path_x, path_y, "k-")
+            plt.pause(0.001)
+
+            alpha = (beta - theta) % (2 * np.pi)
+            alpha = alpha - (2 * np.pi) if alpha > np.pi else alpha
             l = np.sqrt((x_l - x) ** 2 + (y_l - y) ** 2)
             r = l / (2 * np.sin(alpha))
-            if r > 0.1:
+            rclpy.logging.get_logger("PurePursuit").warn(f"{alpha}")
+            if abs(r) > 0.15 and abs(alpha) > np.pi / 2:
+                rclpy.logging.get_logger("PurePursuitNode").warn(
+                    f"Safety turn at {(x,y)}"
+                )
                 v = 0.0
-                w = np.sign(alpha) * 0.15
+                w = np.sign(alpha)
             else:
                 v = 0.15
                 w = v / r
@@ -96,8 +112,8 @@ class PurePursuit:
         target_xy = min(
             self._path[origin_idx:],
             key=lambda p: abs(
-                (p[0] - origin_xy[0]) ** 2
-                + (p[1] - origin_xy[1]) ** 2
+                np.sqrt((p[0] - origin_xy[0]) ** 2
+                + (p[1] - origin_xy[1]) ** 2)
                 - self._lookahead_distance
             ),
         )

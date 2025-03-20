@@ -102,7 +102,7 @@ class ParticleFilter:
         unique_labels = set(labels) - {-1}
         if len(unique_labels) == 1:
             localized = True
-            self._particle_count = 50
+            self._particle_count = 75
         else:
             localized = False
 

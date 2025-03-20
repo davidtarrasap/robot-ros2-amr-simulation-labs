@@ -25,7 +25,7 @@ def generate_launch_description():
         arguments=["--ros-args", "--log-level", "INFO"],
         parameters=[
             {
-                "enable_plot": False,
+                "enable_plot": True,
                 "global_localization": global_localization,
                 "initial_pose": start,
                 "initial_pose_sigma": start_sigma,
