@@ -34,7 +34,8 @@ class PurePursuit:
             v = 0.0
             w = 0.0
         else:
-            x_l, y_l = self._find_target_point(x, y)
+            (x_c, y_c), origin_idx = self._find_closest_point(x, y)
+            x_l, y_l = self._find_target_point((x_c, y_c), origin_idx)
             beta = np.arctan2(y_l - y, x_l - x)
             alpha = beta - theta
             l = np.sqrt((x_l - x) ** 2 + (y_l - y) ** 2)

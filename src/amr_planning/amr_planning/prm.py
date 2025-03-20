@@ -127,9 +127,14 @@ class PRM:
 
             adjacent = self._graph[current_node]
             for neighbor in adjacent:
-                if neighbor not in open_list and neighbor not in closed_list:
-                    g_new = g + dist(current_node, neighbor)
-                    f_new = g_new + h_score(neighbor)
+                g_new = g + dist(current_node, neighbor)
+                f_new = g_new + h_score(neighbor)
+                if (
+                    neighbor not in open_list
+                    and neighbor not in closed_list
+                    or neighbor in open_list
+                    and f_new < open_list[neighbor][0]
+                ):
                     open_list[neighbor] = (f_new, g_new)
                     ancestors[neighbor] = current_node
 
@@ -199,16 +204,36 @@ class PRM:
 
         """
         # TODO: 4.5. Complete the function body (i.e., load smoothed_path).
-        smoothed_path: list[tuple[float, float]] = path.copy()
+        if additional_smoothing_points > 0:
+            # Insert additional points between path segments
+            expanded_path = []
+            for i in range(len(path) - 1):
+                expanded_path.append(path[i])
+                for j in range(additional_smoothing_points):
+                    # Simple linear interpolation
+                    t = (j + 1) / (additional_smoothing_points + 1)
+                    x = path[i][0] * (1 - t) + path[i + 1][0] * t
+                    y = path[i][1] * (1 - t) + path[i + 1][1] * t
+                    expanded_path.append((x, y))
+            expanded_path.append(path[-1])
+            smoothed_path = expanded_path
+            path = expanded_path.copy()
+        else:
+            smoothed_path = path.copy()
+
         total_change = float("inf")
         while total_change > tolerance:
             total_change = 0
             for i in range(1, len(smoothed_path) - 1):
-                change = data_weight * (np.array(path[i]) - np.array(smoothed_path[i])) + smooth_weight * (
-                    np.array(smoothed_path[i + 1]) + np.array(smoothed_path[i - 1]) - 2 * (smoothed_path[i])
+                change = data_weight * (
+                    np.array(path[i]) - np.array(smoothed_path[i])
+                ) + smooth_weight * (
+                    np.array(smoothed_path[i + 1])
+                    + np.array(smoothed_path[i - 1])
+                    - 2 * np.array(smoothed_path[i])
                 )
                 smoothed_path[i] = tuple(np.array(smoothed_path[i]) + change)
-                total_change += change
+                total_change += np.linalg.norm(change)
 
         return smoothed_path
 
