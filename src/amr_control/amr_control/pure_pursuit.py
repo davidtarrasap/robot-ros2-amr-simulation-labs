@@ -29,7 +29,7 @@ class PurePursuit:
         # TODO: 4.11. Complete the function body with your code (i.e., compute v and w).
         v = 0.0
         w = 0.0
-        
+
         return v, w
 
     @property
@@ -55,11 +55,11 @@ class PurePursuit:
 
         """
         # TODO: 4.9. Complete the function body (i.e., find closest_xy and closest_idx).
-        closest_xy = (0.0, 0.0)
-        closest_idx = 0
+        closest_xy = min(self._path, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)
+        closest_idx = self._path.index(closest_xy)
 
         return closest_xy, closest_idx
-        
+
     def _find_target_point(
         self, origin_xy: tuple[float, float], origin_idx: int
     ) -> tuple[float, float]:
@@ -77,4 +77,3 @@ class PurePursuit:
         target_xy = (0.0, 0.0)
 
         return target_xy
-        
