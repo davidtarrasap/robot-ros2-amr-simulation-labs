@@ -53,11 +53,7 @@ class PurePursuit:
             alpha = alpha - (2 * np.pi) if alpha > np.pi else alpha
             l = np.sqrt((x_l - x) ** 2 + (y_l - y) ** 2)
             r = l / (2 * np.sin(alpha))
-            rclpy.logging.get_logger("PurePursuit").warn(f"{alpha}")
             if abs(r) > 0.15 and abs(alpha) > np.pi / 2:
-                rclpy.logging.get_logger("PurePursuitNode").warn(
-                    f"Safety turn at {(x,y)}"
-                )
                 v = 0.0
                 w = np.sign(alpha)
             else:

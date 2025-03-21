@@ -22,10 +22,10 @@ def generate_launch_description():
         name="particle_filter",
         namespace="",
         output="screen",
-        arguments=["--ros-args", "--log-level", "INFO"],
+        arguments=["--ros-args", "--log-level", "WARN"],
         parameters=[
             {
-                "enable_plot": True,
+                "enable_plot": False,
                 "global_localization": global_localization,
                 "initial_pose": start,
                 "initial_pose_sigma": start_sigma,
@@ -44,11 +44,11 @@ def generate_launch_description():
         name="probabilistic_roadmap",
         namespace="",
         output="screen",
-        arguments=["--ros-args", "--log-level", "INFO"],
+        arguments=["--ros-args", "--log-level", "WARN"],
         parameters=[
             {
                 "connection_distance": 0.15,  # 0.3,
-                "enable_plot": True,
+                "enable_plot": False,
                 "goal": goal,
                 "grid_size": 0.1,
                 "node_count": 250,
