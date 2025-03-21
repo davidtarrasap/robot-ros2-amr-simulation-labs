@@ -138,7 +138,7 @@ class ParticleFilter:
             noise_v = v + random.gauss(0, self._sigma_v)
             noise_w = w + random.gauss(0, self._sigma_w)
             earlier_particle = self._particles[i].copy()
-            if abs(w) < 1e-6:
+            if abs(noise_w) < 1e-3:
                 # Straight line motion equations
                 self._particles[i][0] += (
                     noise_v * np.cos(self._particles[i][2]) * self._dt
@@ -146,9 +146,9 @@ class ParticleFilter:
                 self._particles[i][1] += (
                     noise_v * np.sin(self._particles[i][2]) * self._dt
                 )
-                self._particles[i][2] = (
-                    self._particles[i][2] + random.gauss(0, self._sigma_w) * self._dt
-                ) % (2 * np.pi)
+                self._particles[i][2] = (self._particles[i][2] + noise_w * self._dt) % (
+                    2 * np.pi
+                )
             else:
                 # Circular motion equations
                 self._particles[i][0] += (noise_v / noise_w) * (
@@ -336,7 +336,7 @@ class ParticleFilter:
 
         """
         z_hat: list[float] = []
-        n_rays: int = 9
+        n_rays: int = 8
         # TODO: 3.6. Complete the missing function body with your code.
         lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
         z_hat = [
@@ -426,11 +426,20 @@ class ParticleFilter:
 
         # TODO: 3.8. Complete the missing function body with your code.
         measurements = [
-            self._sensor_range_min - 0.01 if np.isnan(i) else i for i in measurements
+            (
+                self._sensor_range_min - 0.01
+                if np.isnan(i) or i < self._sensor_range_min
+                else i
+            )
+            for i in measurements
         ]
         particle_measurements = self._sense(particle)
         particle_measurements = [
-            self._sensor_range_min - 0.01 if np.isnan(m) else m
+            (
+                self._sensor_range_min - 0.01
+                if np.isnan(m) or m < self._sensor_range_min
+                else m
+            )
             for m in particle_measurements
         ]
         for actual, predicted in zip(

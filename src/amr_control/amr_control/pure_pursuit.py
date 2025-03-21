@@ -40,13 +40,14 @@ class PurePursuit:
             (x_c, y_c), origin_idx = self._find_closest_point(x, y)
             x_l, y_l = self._find_target_point((x_c, y_c), origin_idx)
             beta = np.arctan2(y_l - y, x_l - x)
-            plt.clf()
-            plt.plot(x_l, y_l, "ro")
-            plt.plot(x, y, "bo")
-            plt.plot(x_c, y_c, "go")
-            path_x, path_y = zip(*self._path)
-            plt.plot(path_x, path_y, "k-")
-            plt.pause(0.001)
+            # plt.clf()
+            # plt.plot(x_l, y_l, "ro")
+            # plt.plot(x, y, "bo")
+            # plt.axis("equal")
+            # plt.plot(x_c, y_c, "go")
+            # path_x, path_y = zip(*self._path)
+            # plt.plot(path_x, path_y, "k-")
+            # plt.pause(0.001)
 
             alpha = (beta - theta) % (2 * np.pi)
             alpha = alpha - (2 * np.pi) if alpha > np.pi else alpha
@@ -112,8 +113,7 @@ class PurePursuit:
         target_xy = min(
             self._path[origin_idx:],
             key=lambda p: abs(
-                np.sqrt((p[0] - origin_xy[0]) ** 2
-                + (p[1] - origin_xy[1]) ** 2)
+                np.sqrt((p[0] - origin_xy[0]) ** 2 + (p[1] - origin_xy[1]) ** 2)
                 - self._lookahead_distance
             ),
         )
