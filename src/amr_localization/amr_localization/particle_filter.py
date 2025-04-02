@@ -97,7 +97,9 @@ class ParticleFilter:
                 for particle in self._particles
             ]
         )
-        clusters = DBSCAN(eps=0.2, min_samples=5).fit(tetra_particles)
+        clusters = DBSCAN(eps=0.2, min_samples=5, algorithm="kd_tree", n_jobs=-1).fit(
+            tetra_particles
+        )
         labels = clusters.labels_
         unique_labels = set(labels) - {-1}
         if len(unique_labels) == 1:
