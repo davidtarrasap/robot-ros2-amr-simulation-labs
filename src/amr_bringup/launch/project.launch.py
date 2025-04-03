@@ -6,7 +6,7 @@ import math
 
 def generate_launch_description():
     world = "project"
-    start = (-1.0, -1.0, math.radians(90))
+    start = (-1.0, -1.0, math.radians(270))
     goal = (-0.6, 1.0)
 
     particle_filter_node = LifecycleNode(
@@ -70,7 +70,7 @@ def generate_launch_description():
         namespace="",
         output="screen",
         arguments=["--ros-args", "--log-level", "WARN"],
-        parameters=[{"lookahead_distance": 0.3}],
+        parameters=[{"lookahead_distance": 0.2}],
     )
 
     coppeliasim_node = LifecycleNode(

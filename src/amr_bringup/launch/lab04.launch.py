@@ -89,6 +89,15 @@ def generate_launch_description():
         ],
     )
 
+    corner_finder_node = LifecycleNode(
+        package="amr_corner_test",
+        executable="corner_finder",
+        name="corner_finder",
+        namespace="",
+        output="screen",
+        arguments=["--ros-args", "--log-level", "WARN"],
+    )
+
     lifecycle_manager_node = Node(
         package="amr_bringup",
         executable="lifecycle_manager",
@@ -100,6 +109,7 @@ def generate_launch_description():
                     "particle_filter",
                     "probabilistic_roadmap",
                     "pure_pursuit",
+                    "corner_finder",
                     "coppeliasim",  # Must be started last
                 )
             }
@@ -111,6 +121,7 @@ def generate_launch_description():
             particle_filter_node,
             probabilistic_roadmap_node,
             pure_pursuit_node,
+            corner_finder_node,
             coppeliasim_node,
             lifecycle_manager_node,  # Must be launched last
         ]
