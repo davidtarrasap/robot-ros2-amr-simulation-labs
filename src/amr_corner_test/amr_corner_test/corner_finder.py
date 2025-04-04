@@ -173,6 +173,10 @@ class CornerFinder:
 
             try:
                 # Fit lines
+                discontinuity = self.detect_discontinuities(scan, window_size, i)
+                if discontinuity is not None:
+                    corners.append(discontinuity)
+                    continue
                 A1 = np.vstack([x1, np.ones(len(x1))]).T
                 m1, b1 = np.linalg.lstsq(A1, y1, rcond=None)[0]
 
@@ -225,6 +229,9 @@ class CornerFinder:
                 continue
 
         # Optional: Filter nearby corners
+
+        # Combine both types
+
         filtered_corners = []
         if corners:
             # Sort corners by x-coordinate for consistent processing
@@ -272,6 +279,26 @@ class CornerFinder:
 
         except np.linalg.LinAlgError:
             return False
+
+    def detect_discontinuities(self, scan, window_size, i, threshold=0.2):
+        """Detect significant discontinuities in the scan data."""
+        if len(scan) < 3 or window_size < 5:
+            return None
+
+        n = len(scan)
+
+        p_curr = np.array(scan[i])
+        p_next = np.array(scan[(i + 1) % n])
+
+        # Calculate distance between adjacent points
+        dist = np.linalg.norm(p_curr - p_next)
+
+        # If distance exceeds threshold, mark as discontinuity
+        if dist > threshold:
+            # Store the endpoint of the wall as a corner
+            return scan[i]
+
+        return None
 
     def _plot_corners(self, scan, corners):
         import matplotlib.pyplot as plt
