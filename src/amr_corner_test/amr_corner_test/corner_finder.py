@@ -28,105 +28,256 @@ class CornerFinder:
     #     if self._plot:
     #         self._plot_corners(scan, corners)
     #     return corners
+
+    # def find_corners(self, scan):
+    #     """Find corners using regression-first approach"""
+    #     if len(scan) < 5:  # Need minimum points for reliable detection
+    #         return []
+
+    #     # Parameters
+    #     min_angle_change = np.radians(70)  # Minimum angle change for corner detection
+    #     window_size = 2  # Points on each side to use for line fitting
+    #     max_distance = 0.4  # Maximum distance from original point
+
+    #     corners = []
+    #     n = len(scan)
+
+    #     for i in range(n):
+    #         # Get points for line fitting
+    #         points_before = [scan[(i - j) % n] for j in range(1, window_size + 1)]
+    #         points_after = [scan[(i + j) % n] for j in range(1, window_size + 1)]
+
+    #         # Convert to numpy arrays
+    #         points_before = np.array(points_before)
+    #         points_after = np.array(points_after)
+
+    #         # Skip if not enough points
+    #         if len(points_before) < 2 or len(points_after) < 2:
+    #             continue
+
+    #         # Simple linear regression for line fitting
+    #         x1, y1 = points_before[:, 0], points_before[:, 1]
+    #         x2, y2 = points_after[:, 0], points_after[:, 1]
+
+    #         try:
+    #             # Line 1: y = m1*x + b1
+    #             A1 = np.vstack([x1, np.ones(len(x1))]).T
+    #             m1, b1 = np.linalg.lstsq(A1, y1, rcond=None)[0]
+
+    #             # Line 2: y = m2*x + b2
+    #             A2 = np.vstack([x2, np.ones(len(x2))]).T
+    #             m2, b2 = np.linalg.lstsq(A2, y2, rcond=None)[0]
+
+    #             # Check if lines are nearly parallel
+    #             if abs(m1 - m2) < 0.1:  # Threshold for nearly parallel
+    #                 continue
+
+    #             # Calculate angle between regression lines
+    #             # Convert slopes to direction vectors
+    #             v1 = np.array([1, m1])
+    #             v2 = np.array([1, m2])
+
+    #             # Normalize vectors
+    #             v1 = v1 / np.linalg.norm(v1)
+    #             v2 = v2 / np.linalg.norm(v2)
+
+    #             # Calculate angle
+    #             cos_angle = np.dot(v1, v2)
+    #             cos_angle = np.clip(cos_angle, -1.0, 1.0)
+    #             angle = np.arccos(cos_angle)
+
+    #             # Check if angle indicates a corner
+    #             if angle < (np.pi - min_angle_change):
+    #                 # Find intersection point
+    #                 x = (b2 - b1) / (m1 - m2)
+    #                 y = m1 * x + b1
+
+    #                 # Check if intersection is too far from original point
+    #                 original_point = scan[i]
+    #                 distance = np.sqrt(
+    #                     (x - original_point[0]) ** 2 + (y - original_point[1]) ** 2
+    #                 )
+
+    #                 if distance <= max_distance:
+    #                     corners.append((x, y))
+
+    #         except np.linalg.LinAlgError:
+    #             # Handle cases where linear regression fails
+    #             continue
+
+    #     # Optional: Filter nearby corners
+    #     filtered_corners = []
+    #     if corners:
+    #         # Sort corners by x-coordinate for consistent processing
+    #         corners.sort(key=lambda c: c[0])
+
+    #         # Add first corner
+    #         filtered_corners.append(corners[0])
+
+    #         # Add subsequent corners if they're far enough from previous corners
+    #         min_corner_distance = 0.3
+    #         for corner in corners[1:]:
+    #             if all(
+    #                 np.linalg.norm(np.array(corner) - np.array(c)) > min_corner_distance
+    #                 for c in filtered_corners
+    #             ):
+    #                 filtered_corners.append(corner)
+
+    #     if self._plot:
+    #         self._plot_corners(scan, filtered_corners)
+
+    #     return filtered_corners
     def find_corners(self, scan):
-        """Find corners using angle-based detection"""
-        if len(scan) < 5:  # Need minimum points for reliable detection
+        """Find corners using regression-first approach with improved filtering"""
+        if len(scan) < 5:
             return []
 
         # Parameters
-        min_angle_change = np.radians(60)  # Minimum angle change for corner detection
-        window_size = 2  # Points on each side to use for line fitting
+        min_angle_change = np.radians(70)
+
+        max_distance = 0.25
+        fit_error_threshold = 0.01  # parameter to check line fit quality
 
         corners = []
         n = len(scan)
+        window_distance = 0.1
 
         for i in range(n):
-            # Get points before and after current point
-            p_prev = scan[(i - window_size) % n]
-            p_curr = scan[i]
-            p_next = scan[(i + window_size) % n]
+            window_size = 3
+            while (
+                np.linalg.norm(scan[i] - scan[(i + window_size) % n]) < window_distance
+                or np.linalg.norm(scan[i] - scan[(i - window_size) % n])
+                < window_distance
+            ):
+                window_size += 1
+                if window_size >= n // 2:
+                    break
+            # Get points for line fitting - using more points
+            points_before = [scan[(i - j) % n] for j in range(1, window_size + 1)]
+            points_after = [scan[(i + j) % n] for j in range(1, window_size + 1)]
 
-            # Calculate vectors
-            v1 = np.array(p_curr) - np.array(p_prev)
-            v2 = np.array(p_next) - np.array(p_curr)
+            points_before = np.array(points_before)
+            points_after = np.array(points_after)
 
-            # Skip zero-length vectors
-            if np.linalg.norm(v1) < 1e-6 or np.linalg.norm(v2) < 1e-6:
+            if len(points_before) < 2 or len(points_after) < 2:
                 continue
 
-            # Calculate angle between vectors
-            cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
-            cos_angle = np.clip(cos_angle, -1.0, 1.0)  # Ensure valid domain for arccos
-            angle = np.arccos(cos_angle)
+            # Check if points are nearly collinear before proceeding
+            if self._check_collinearity(
+                np.vstack((points_before, scan[i], points_after))
+            ):
+                continue
 
-            # Check if angle indicates a corner
-            if angle < (np.pi - min_angle_change):
-                # Fit lines and find better corner position
-                corner = self.refined_corner_position(scan, i, window_size)
-                if corner is not None:
-                    corners.append(corner)
+            x1, y1 = points_before[:, 0], points_before[:, 1]
+            x2, y2 = points_after[:, 0], points_after[:, 1]
+
+            try:
+                # Fit lines
+                A1 = np.vstack([x1, np.ones(len(x1))]).T
+                m1, b1 = np.linalg.lstsq(A1, y1, rcond=None)[0]
+
+                A2 = np.vstack([x2, np.ones(len(x2))]).T
+                m2, b2 = np.linalg.lstsq(A2, y2, rcond=None)[0]
+
+                # Check quality of line fits to filter out noisy segments
+                fit_error1 = np.mean(np.abs(m1 * x1 + b1 - y1))
+                fit_error2 = np.mean(np.abs(m2 * x2 + b2 - y2))
+
+                if fit_error1 > fit_error_threshold or fit_error2 > fit_error_threshold:
+                    continue
+
+                # Stricter check for parallel lines
+                if abs(m1 - m2) < 0.15:  # Increased from 0.1
+                    continue
+                # Calculate angle between regression lines
+                # Convert slopes to direction vectors
+                v1 = np.array([1, m1])
+                v2 = np.array([1, m2])
+
+                # Normalize vectors
+                v1 = v1 / np.linalg.norm(v1)
+                v2 = v2 / np.linalg.norm(v2)
+
+                # Calculate angle
+                cos_angle = np.dot(v1, v2)
+                cos_angle = np.clip(cos_angle, -1.0, 1.0)
+                angle = np.arccos(cos_angle)
+
+                # Check if angle indicates a corner
+                if (angle < (np.pi - min_angle_change)) or (
+                    angle > (np.pi + min_angle_change)
+                ):
+                    # Find intersection point
+                    x = (b2 - b1) / (m1 - m2)
+                    y = m1 * x + b1
+
+                    # Check if intersection is reasonable
+                    original_point = scan[i]
+                    distance = np.sqrt(
+                        (x - original_point[0]) ** 2 + (y - original_point[1]) ** 2
+                    )
+
+                    if distance <= max_distance:
+                        corners.append((x, y))
+
+            except np.linalg.LinAlgError:
+                # Handle cases where linear regression fails
+                continue
+
+        # Optional: Filter nearby corners
+        filtered_corners = []
+        if corners:
+            # Sort corners by x-coordinate for consistent processing
+            corners.sort(key=lambda c: c[0])
+
+            # Add first corner
+            filtered_corners.append(corners[0])
+
+            # Add subsequent corners if they're far enough from previous corners
+            min_corner_distance = 0.3
+            for corner in corners[1:]:
+                if all(
+                    np.linalg.norm(np.array(corner) - np.array(c)) > min_corner_distance
+                    for c in filtered_corners
+                ):
+                    filtered_corners.append(corner)
 
         if self._plot:
-            self._plot_corners(scan, corners)
-        return corners
+            self._plot_corners(scan, filtered_corners)
 
-    def refined_corner_position(self, scan, index, window_size):
-        """Find a refined corner position using line fitting"""
-        n = len(scan)
+    def _check_collinearity(self, points, threshold=0.02):
+        """Check if points are approximately collinear"""
+        if len(points) < 3:
+            return True
 
-        # Get points for line fitting
-        points_before = [scan[(index - i) % n] for i in range(1, window_size + 1)]
-        points_after = [scan[(index + i) % n] for i in range(1, window_size + 1)]
+        # Fit a line to all points
+        x = points[:, 0]
+        y = points[:, 1]
 
-        # Convert to numpy arrays for easier handling
-        points_before = np.array(points_before)
-        points_after = np.array(points_after)
-
-        # Fit lines to points before and after
-        if len(points_before) < 2 or len(points_after) < 2:
-            return None
-
-        # Simple linear regression for line fitting
-        x1, y1 = points_before[:, 0], points_before[:, 1]
-        x2, y2 = points_after[:, 0], points_after[:, 1]
+        # Check if points are vertically aligned
+        x_range = np.max(x) - np.min(x)
+        if x_range < 0.01:
+            return True
 
         try:
-            # Line 1: y = m1*x + b1
-            A1 = np.vstack([x1, np.ones(len(x1))]).T
-            m1, b1 = np.linalg.lstsq(A1, y1, rcond=None)[0]
+            A = np.vstack([x, np.ones(len(x))]).T
+            m, b = np.linalg.lstsq(A, y, rcond=None)[0]
 
-            # Line 2: y = m2*x + b2
-            A2 = np.vstack([x2, np.ones(len(x2))]).T
-            m2, b2 = np.linalg.lstsq(A2, y2, rcond=None)[0]
+            # Calculate average distance from points to line
+            distances = np.abs(y - (m * x + b))
+            avg_distance = np.mean(distances)
 
-            # Check if lines are nearly parallel
-            if abs(m1 - m2) < 0.1:  # Threshold for nearly parallel
-                return None
-
-            # Find intersection
-            x = (b2 - b1) / (m1 - m2)
-            y = m1 * x + b1
-
-            # Check if intersection is too far from original point
-            original_point = scan[index]
-            distance = np.sqrt(
-                (x - original_point[0]) ** 2 + (y - original_point[1]) ** 2
-            )
-
-            if distance > 0.5:  # Max distance threshold
-                return None
-
-            return (x, y)
+            # If average distance is small, points are collinear
+            return avg_distance < threshold
 
         except np.linalg.LinAlgError:
-            # Handle vertical or nearly vertical lines
-            return None
+            return False
 
     def _plot_corners(self, scan, corners):
         import matplotlib.pyplot as plt
 
         plt.clf()
-        plt.plot(*zip(*scan), "b-", label="Scan")
+        plt.plot(*zip(*scan), "bo", markersize=2, label="Scan")
         plt.plot(*zip(*corners), "ro", label="Corners")
         plt.axis("equal")
         plt.pause(0.0001)
