@@ -82,7 +82,7 @@ class CornerFinderNode(LifecycleNode):
         ranges = scan_msg.ranges
         ranges = [r if not np.isnan(r) else 0.15 for r in ranges]
         cart_ranges = self._ranges_to_cartesian(ranges)
-        self.corner_finder.find_corners(cart_ranges)
+        self.corner_finder.find_corners_hough(cart_ranges)
 
     def _ranges_to_cartesian(self, ranges):
         """Convert polar coordinates to cartesian coordinates.

@@ -6,6 +6,7 @@ import pytz
 import random
 import rclpy
 
+from amr_localization.localization_module import LocalizationModule
 from amr_localization.maps import Map
 from matplotlib import pyplot as plt
 from sklearn.cluster import DBSCAN
@@ -13,7 +14,7 @@ from sklearn.cluster import DBSCAN
 import rclpy.logging
 
 
-class ParticleFilter:
+class ParticleFilter(LocalizationModule):
     """Particle filter implementation."""
 
     def __init__(
@@ -123,6 +124,8 @@ class ParticleFilter:
             pose_theta,
         )
 
+        self._pose = pose
+
         return localized, pose
 
     def move(self, v: float, w: float) -> None:
@@ -177,6 +180,12 @@ class ParticleFilter:
             ):
                 self._particles[i][0] = collision[0]
                 self._particles[i][1] = collision[1]
+                
+    def correct(self, z):
+        self.resample(z)
+        localized, pose = self.compute_pose()
+        return localized, pose
+        
 
     def resample(self, measurements: list[float]) -> None:
         """Samples a new set of particles.

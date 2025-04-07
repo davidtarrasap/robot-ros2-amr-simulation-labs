@@ -1,5 +1,6 @@
 import numpy as np
 from sklearn.cluster import DBSCAN
+import matplotlib.pyplot as plt
 
 
 class CornerFinder:
@@ -29,104 +30,8 @@ class CornerFinder:
     #         self._plot_corners(scan, corners)
     #     return corners
 
-    # def find_corners(self, scan):
-    #     """Find corners using regression-first approach"""
-    #     if len(scan) < 5:  # Need minimum points for reliable detection
-    #         return []
+    
 
-    #     # Parameters
-    #     min_angle_change = np.radians(70)  # Minimum angle change for corner detection
-    #     window_size = 2  # Points on each side to use for line fitting
-    #     max_distance = 0.4  # Maximum distance from original point
-
-    #     corners = []
-    #     n = len(scan)
-
-    #     for i in range(n):
-    #         # Get points for line fitting
-    #         points_before = [scan[(i - j) % n] for j in range(1, window_size + 1)]
-    #         points_after = [scan[(i + j) % n] for j in range(1, window_size + 1)]
-
-    #         # Convert to numpy arrays
-    #         points_before = np.array(points_before)
-    #         points_after = np.array(points_after)
-
-    #         # Skip if not enough points
-    #         if len(points_before) < 2 or len(points_after) < 2:
-    #             continue
-
-    #         # Simple linear regression for line fitting
-    #         x1, y1 = points_before[:, 0], points_before[:, 1]
-    #         x2, y2 = points_after[:, 0], points_after[:, 1]
-
-    #         try:
-    #             # Line 1: y = m1*x + b1
-    #             A1 = np.vstack([x1, np.ones(len(x1))]).T
-    #             m1, b1 = np.linalg.lstsq(A1, y1, rcond=None)[0]
-
-    #             # Line 2: y = m2*x + b2
-    #             A2 = np.vstack([x2, np.ones(len(x2))]).T
-    #             m2, b2 = np.linalg.lstsq(A2, y2, rcond=None)[0]
-
-    #             # Check if lines are nearly parallel
-    #             if abs(m1 - m2) < 0.1:  # Threshold for nearly parallel
-    #                 continue
-
-    #             # Calculate angle between regression lines
-    #             # Convert slopes to direction vectors
-    #             v1 = np.array([1, m1])
-    #             v2 = np.array([1, m2])
-
-    #             # Normalize vectors
-    #             v1 = v1 / np.linalg.norm(v1)
-    #             v2 = v2 / np.linalg.norm(v2)
-
-    #             # Calculate angle
-    #             cos_angle = np.dot(v1, v2)
-    #             cos_angle = np.clip(cos_angle, -1.0, 1.0)
-    #             angle = np.arccos(cos_angle)
-
-    #             # Check if angle indicates a corner
-    #             if angle < (np.pi - min_angle_change):
-    #                 # Find intersection point
-    #                 x = (b2 - b1) / (m1 - m2)
-    #                 y = m1 * x + b1
-
-    #                 # Check if intersection is too far from original point
-    #                 original_point = scan[i]
-    #                 distance = np.sqrt(
-    #                     (x - original_point[0]) ** 2 + (y - original_point[1]) ** 2
-    #                 )
-
-    #                 if distance <= max_distance:
-    #                     corners.append((x, y))
-
-    #         except np.linalg.LinAlgError:
-    #             # Handle cases where linear regression fails
-    #             continue
-
-    #     # Optional: Filter nearby corners
-    #     filtered_corners = []
-    #     if corners:
-    #         # Sort corners by x-coordinate for consistent processing
-    #         corners.sort(key=lambda c: c[0])
-
-    #         # Add first corner
-    #         filtered_corners.append(corners[0])
-
-    #         # Add subsequent corners if they're far enough from previous corners
-    #         min_corner_distance = 0.3
-    #         for corner in corners[1:]:
-    #             if all(
-    #                 np.linalg.norm(np.array(corner) - np.array(c)) > min_corner_distance
-    #                 for c in filtered_corners
-    #             ):
-    #                 filtered_corners.append(corner)
-
-    #     if self._plot:
-    #         self._plot_corners(scan, filtered_corners)
-
-    #     return filtered_corners
     def find_corners(self, scan):
         """Find corners using regression-first approach with improved filtering"""
         if len(scan) < 5:
@@ -301,7 +206,6 @@ class CornerFinder:
         return None
 
     def _plot_corners(self, scan, corners):
-        import matplotlib.pyplot as plt
 
         plt.clf()
         plt.plot(*zip(*scan), "bo", markersize=2, label="Scan")

@@ -20,6 +20,7 @@ setup(
     entry_points={
         "console_scripts": [
             "particle_filter = amr_localization.particle_filter_node:main",
+            "localization = amr_localization.localization_node:main",
         ],
     },
 )
