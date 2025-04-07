@@ -1,6 +1,5 @@
 import numpy as np
 import matplotlib.pyplot as plt
-import numba
 
 
 class CornerFinder:
@@ -21,8 +20,30 @@ class CornerFinder:
         corners = []
         n = len(scan)
         window_distance = 0.1
+        window = 3
+        curvatures = np.zeros(n)
 
+        scan_points = np.array(scan)
         for i in range(n):
+            prev_pt = scan_points[(i - window) % n]
+            curr_pt = scan_points[i]
+            next_pt = scan_points[(i + window) % n]
+
+            v1 = prev_pt - curr_pt
+            v2 = next_pt - curr_pt
+
+            # Normalize vectors
+            v1 = v1 / (np.linalg.norm(v1) + 1e-10)
+            v2 = v2 / (np.linalg.norm(v2) + 1e-10)
+
+            # Calculate curvature - dot product of normalized vectors
+            curvatures[i] = np.abs(np.dot(v1, v2))
+
+        # Only process points with low curvature values (sharp corners have low dot product)
+        corner_candidates = np.where(curvatures < 0.7)[0]
+
+        # Process only promising candidates (huge speedup)
+        for i in corner_candidates:
             window_size = 3
             while (
                 np.linalg.norm(scan[i] - scan[(i + window_size) % n]) < window_distance
