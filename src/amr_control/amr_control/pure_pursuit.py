@@ -18,6 +18,7 @@ class PurePursuit:
         self._dt: float = dt
         self._lookahead_distance: float = lookahead_distance
         self._path: list[tuple[float, float]] = []
+        self._prepared: bool = False
 
     def compute_commands(self, x: float, y: float, theta: float) -> tuple[float, float]:
         """Pure pursuit controller implementation.
@@ -36,6 +37,35 @@ class PurePursuit:
         if not self._path:
             v = 0.0
             w = 0.0
+        elif not self._prepared:
+            target_idx = min(
+                2, len(self._path) - 1
+            )  # Use point #2 or last point if path is short
+            target_point = self._path[target_idx]
+
+            # Calculate angle to target
+            beta = np.arctan2(target_point[1] - y, target_point[0] - x)
+
+            # Calculate heading error (normalize between -π and π)
+            alpha = (beta - theta) % (2 * np.pi)
+            if alpha > np.pi:
+                alpha -= 2 * np.pi
+
+            # Alignment threshold
+            alignment_threshold = np.radians(5)  # 5 degrees
+
+            if abs(alpha) < alignment_threshold:
+                # Robot is aligned with target, start normal path following
+                self._prepared = True
+                # Continue to path following calculation below
+                v = 0.1  # Start with lower speed
+                w = 0.0
+            else:
+                # Robot is not aligned yet, rotate to align
+                v = 0.0
+                w = 0.5 * alpha  # Proportional control for alignment
+                return v, w
+
         else:
             (x_c, y_c), origin_idx = self._find_closest_point(x, y)
             x_l, y_l = self._find_target_point((x_c, y_c), origin_idx)

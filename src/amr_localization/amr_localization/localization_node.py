@@ -221,6 +221,7 @@ class LocalizationNode(LifecycleNode):
                 and self._active_localization_module == self._particle_filter
             ):
                 self._active_localization_module = self._ekf
+                self._active_localization_module.set_initial_pose(pose)
                 self.get_logger().info("Switching to EKF localization module.")
             elif not self._localized and self._active_localization_module == self._ekf:
                 self._active_localization_module = self._particle_filter
