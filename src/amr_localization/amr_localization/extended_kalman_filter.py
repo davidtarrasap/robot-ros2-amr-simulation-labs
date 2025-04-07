@@ -5,6 +5,9 @@ from amr_localization.maps import Map
 import matplotlib.pyplot as plt
 import os
 from scipy.spatial import cKDTree
+import datetime
+import pytz
+from matplotlib.patches import Ellipse
 import rclpy
 
 
@@ -57,12 +60,18 @@ class EKF(LocalizationModule):
         self._corners = self._map.get_corners()
         self._corner_tree = cKDTree(self._corners)
         self._corner_tolerance = corner_tolerance
+        self._figure, self._axes = plt.subplots(1, 1, figsize=(7, 7))
+        self._timestamp = datetime.datetime.now(
+            pytz.timezone("Europe/Madrid")
+        ).strftime("%Y-%m-%d_%H-%M-%S")
+        self._iteration = 0
 
     def set_initial_pose(self, initial_pose):
         self._pose = initial_pose
 
     def move(self, z_v, z_w):
         # Implement the motion model of the EKF
+        self._iteration += 1
 
         if any(np.isnan(p) for p in self._pose):
             return
@@ -72,8 +81,12 @@ class EKF(LocalizationModule):
 
         # Step 1: Predict new state
         theta_new = theta + z_w * self.dt
-        x_new = x + z_v * self.dt * np.cos(theta)
-        y_new = y + z_v * self.dt * np.sin(theta)
+        if abs(z_w) < 0.01:
+            x_new = x + z_v * self.dt * np.cos(theta)
+            y_new = y + z_v * self.dt * np.sin(theta)
+        else:
+            x_new = x + (z_v / z_w) * (np.sin(theta_new) - np.sin(theta))
+            y_new = y + (z_v / z_w) * (-np.cos(theta_new) + np.cos(theta))
 
         # Step 2: Calculate Jacobian of motion model
         G = np.array(
@@ -127,7 +140,7 @@ class EKF(LocalizationModule):
                 corner_y,
                 offset=(x, y),
             )
-            
+
             H = np.array(
                 [
                     [
@@ -216,7 +229,7 @@ class EKF(LocalizationModule):
         x, y, theta = self._pose
 
         # Plot the robot's position
-        axes.plot(x, y, "ro", markersize=5)
+        # axes.plot(x, y, "ro", markersize=5)
 
         # Plot the covariance ellipse
         if orientation:
@@ -243,8 +256,14 @@ class EKF(LocalizationModule):
         width, height = 2 * np.sqrt(eigenvalues)
 
         # Create an ellipse
-        ellipse = plt.Circle(
-            (x, y), width, height, angle=angle * 180 / np.pi, color="blue", alpha=0.5
+        ellipse = Ellipse(
+            (x, y),
+            width=width,
+            height=height,
+            angle=np.degrees(angle),  # Ellipse uses degrees
+            color="blue",
+            alpha=0.5,
+            fill=True,
         )
 
         # Add the ellipse to the plot
@@ -258,7 +277,6 @@ class EKF(LocalizationModule):
             axes.plot([x, orientation_x], [y, orientation_y], "g-", linewidth=2)
         else:
             axes.plot(x, y, "g-", linewidth=2)
-        axes.plot(x, y, "ro", markersize=5)
 
     def _correct_found_corners(self, found_corners):
         if len(found_corners) == 0:

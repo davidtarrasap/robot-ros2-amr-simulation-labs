@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import numba
 
 
 class CornerFinder:
@@ -122,15 +123,18 @@ class CornerFinder:
             # Add subsequent corners if they're far enough from previous corners
             min_corner_distance = 0.3
             for corner in corners[1:]:
-                if all(
-                    np.linalg.norm(np.array(corner) - np.array(c)) > min_corner_distance
-                    for c in filtered_corners
+                if np.all(
+                    [
+                        np.linalg.norm(np.array(corner) - np.array(c))
+                        > min_corner_distance
+                        for c in filtered_corners
+                    ]
                 ):
                     filtered_corners.append(corner)
 
         if self._plot:
             self._plot_corners(scan, filtered_corners)
-            
+
         return np.array(filtered_corners)
 
     def _check_collinearity(self, points, threshold=0.02):
