@@ -46,7 +46,7 @@ def generate_launch_description():
         arguments=["--ros-args", "--log-level", "WARN"],
         parameters=[
             {
-                "enable_plot": False,
+                "enable_plot": True,
                 "global_localization": global_localization,
                 "initial_pose": start,
                 "initial_pose_sigma": start_sigma,
@@ -110,14 +110,14 @@ def generate_launch_description():
         ],
     )
 
-    corner_finder_node = LifecycleNode(
-        package="amr_corner_test",
-        executable="corner_finder",
-        name="corner_finder",
-        namespace="",
-        output="screen",
-        arguments=["--ros-args", "--log-level", "WARN"],
-    )
+    # corner_finder_node = LifecycleNode(
+    #     package="amr_corner_test",
+    #     executable="corner_finder",
+    #     name="corner_finder",
+    #     namespace="",
+    #     output="screen",
+    #     arguments=["--ros-args", "--log-level", "WARN"],
+    # )
 
     lifecycle_manager_node = Node(
         package="amr_bringup",
@@ -127,10 +127,11 @@ def generate_launch_description():
         parameters=[
             {
                 "node_startup_order": (
-                    "particle_filter",
+                    # "particle_filter",
+                    "localization",
                     "probabilistic_roadmap",
                     "pure_pursuit",
-                    "corner_finder",
+                    # "corner_finder",
                     "coppeliasim",  # Must be started last
                 )
             }
@@ -143,7 +144,7 @@ def generate_launch_description():
             localization_node,
             probabilistic_roadmap_node,
             pure_pursuit_node,
-            corner_finder_node,
+            # corner_finder_node,
             coppeliasim_node,
             lifecycle_manager_node,  # Must be launched last
         ]

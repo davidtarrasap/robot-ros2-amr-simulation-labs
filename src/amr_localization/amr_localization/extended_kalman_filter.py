@@ -5,6 +5,7 @@ from amr_localization.maps import Map
 import matplotlib.pyplot as plt
 import os
 from scipy.spatial import cKDTree
+import rclpy
 
 
 class EKF(LocalizationModule):
@@ -53,7 +54,8 @@ class EKF(LocalizationModule):
             use_regions=False,
             safety_distance=0.08,
         )
-        self._corners = cKDTree(self._map.get_corners())
+        self._corners = self._map.get_corners()
+        self._corner_tree = cKDTree(self._corners)
         self._corner_tolerance = corner_tolerance
 
     def set_initial_pose(self, initial_pose):
@@ -89,9 +91,9 @@ class EKF(LocalizationModule):
         # Define process noise covariance directly in position space
         R = np.array(
             [
-                [self.sigma_x**2 * v_factor, 0, 0],
-                [0, self.sigma_y**2 * v_factor, 0],
-                [0, 0, self.sigma_theta**2 * abs(z_w) * self.dt],
+                [self.sigma_v**2 * v_factor, 0, 0],
+                [0, self.sigma_v**2 * v_factor, 0],
+                [0, 0, self.sigma_w**2 * abs(z_w) * self.dt],
             ]
         )
 
@@ -103,20 +105,29 @@ class EKF(LocalizationModule):
 
     def correct(self, z):
         # Implement the correction step of the EKF
-        x, y, _ = self._pose
-        found_corners = self._corner_finder.find_corners(z)
+        x, y, theta = self._pose
+        angles = np.linspace(theta, 2 * np.pi + theta, len(z), endpoint=False)
+        angles = angles % (2 * np.pi)
+        ranges = np.array(
+            [r if not np.isnan(r) else self.sensor_range_min - 0.1 for r in z]
+        )
+        x_cart, y_cart = self.pol2cart(ranges, angles)
+        found_corners = self._corner_finder.find_corners(np.array([x_cart, y_cart]).T)
+
         corrected_corners = self._correct_found_corners(found_corners)
         for corner in corrected_corners:
-            dist, ind = self._corners.query(corner, k=1)
+            dist, ind = self._corner_tree.query(corner, k=1)
             if dist > self._corner_tolerance:
                 continue
-            corner_x, corner_y = self._corner_finder.data[ind]
+            corner_x, corner_y = self._corners[ind]
+
             r, theta = self.cart2polar(corner[0], corner[1], offset=(x, y))
             r_hat, theta_hat = self.cart2polar(
                 corner_x,
                 corner_y,
                 offset=(x, y),
             )
+            
             H = np.array(
                 [
                     [
@@ -135,7 +146,9 @@ class EKF(LocalizationModule):
             )
             S = H @ self._pose_sigma @ H.T + Q
             K = self._pose_sigma @ H.T @ np.linalg.inv(S)
-            self._pose = self._pose + K @ (np.array([r, theta]) - np.array([r_hat, theta_hat]))
+            self._pose = self._pose + K @ (
+                np.array([r, theta]) - np.array([r_hat, theta_hat])
+            )
             self._pose_sigma = (np.eye(3) - K @ H) @ self._pose_sigma
         return True, self._pose
 
@@ -248,6 +261,8 @@ class EKF(LocalizationModule):
         axes.plot(x, y, "ro", markersize=5)
 
     def _correct_found_corners(self, found_corners):
+        if len(found_corners) == 0:
+            return []
         x, y, theta = self._pose
         return np.array([x, y]) + found_corners @ np.array(
             [
@@ -275,3 +290,21 @@ class EKF(LocalizationModule):
         r = np.sqrt(x**2 + y**2)
         theta = np.arctan2(y, x)
         return r, theta
+
+    @staticmethod
+    def pol2cart(r, theta, offset=(0, 0)):
+        """Convert polar coordinates to cartesian coordinates.
+
+        Args:
+            r: radius.
+            theta: angle.
+
+        Returns:
+            x: x-coordinate.
+            y: y-coordinate.
+
+        """
+        x_o, y_o = offset
+        x = r * np.cos(theta) + x_o
+        y = r * np.sin(theta) + y_o
+        return x, y

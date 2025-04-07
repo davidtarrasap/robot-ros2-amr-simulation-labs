@@ -20,6 +20,7 @@ import traceback
 from transforms3d.euler import euler2quat
 
 from amr_localization.particle_filter import ParticleFilter
+from amr_localization.extended_kalman_filter import EKF
 
 import cProfile
 import pstats
@@ -109,7 +110,14 @@ class LocalizationNode(LifecycleNode):
                 initial_pose=initial_pose,
                 initial_pose_sigma=initial_pose_sigma,
             )
-            self._ekf = None
+            self._ekf = EKF(dt,
+                            map_path,
+                            sigma_v=sigma_v,
+                            sigma_w=sigma_w,
+                            sigma_z=sigma_z,
+                            initial_pose=initial_pose,
+                            initial_pose_sigma=initial_pose_sigma,
+                            corner_tolerance=0.1)
             self._active_localization_module = self._particle_filter
 
             if self._enable_plot:
