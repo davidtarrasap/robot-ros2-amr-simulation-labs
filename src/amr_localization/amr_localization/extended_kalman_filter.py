@@ -122,7 +122,7 @@ class EKF(LocalizationModule):
         angles = np.linspace(theta, 2 * np.pi + theta, len(z), endpoint=False)
         angles = angles % (2 * np.pi)
         ranges = np.array(
-            [r if not np.isnan(r) else self.sensor_range_min - 0.1 for r in z]
+            [r if not np.isnan(r) else self.sensor_range_min - 0.01 for r in z]
         )
         x_cart, y_cart = self.pol2cart(ranges, angles)
         found_corners = self._corner_finder.find_corners(np.array([x_cart, y_cart]).T)
