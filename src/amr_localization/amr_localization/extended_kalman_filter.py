@@ -10,6 +10,7 @@ import pytz
 from matplotlib.patches import Ellipse
 import rclpy
 import open3d as o3d
+from scipy import optimize
 
 
 class EKF(LocalizationModule):
@@ -151,10 +152,10 @@ class EKF(LocalizationModule):
             x_cart, y_cart = self.pol2cart(ranges, angles)
             x_l_cart, y_l_cart = self.pol2cart(self._last_pointcloud, last_angles)
 
-            transformation, fitness = self.match_icp(
+            transformation, fitness = self.fast_icp_scipy(
                 np.vstack([x_cart, y_cart]).T,
                 np.vstack([x_l_cart, y_l_cart]).T,
-                initial_pose=initial_pose,
+                # initial_pose=initial_pose,
             )
             theta_icp = np.arctan2(transformation[1, 0], transformation[0, 0])
             tx = transformation[0, 3]
@@ -223,7 +224,7 @@ class EKF(LocalizationModule):
             # )
             # self._pose_sigma = (np.eye(3) - K @ H) @ self._pose_sigma
         self._last_pointcloud = z
-        self._last_pose = self._poseº
+        self._last_pose = self._pose
         return True, self._pose
 
     def show(
@@ -384,9 +385,9 @@ class EKF(LocalizationModule):
             0.3  # Maximum distance between points considered as match
         )
         criteria = o3d.pipelines.registration.ICPConvergenceCriteria(
-            max_iteration=50,  # Maximum number of iterations
-            relative_fitness=1e-6,  # Minimum improvement between iterations
-            relative_rmse=1e-6,  # Minimum RMSE improvement between iterations
+            max_iteration=5,  # Maximum number of iterations
+            relative_fitness=1e-4,  # Minimum improvement between iterations
+            relative_rmse=1e-4,  # Minimum RMSE improvement between iterations
         )
 
         # Run point-to-point ICP
@@ -400,6 +401,62 @@ class EKF(LocalizationModule):
         )
 
         return result.transformation, result.fitness
+
+    @staticmethod
+    def fast_icp_scipy(source, target, initial_transform=None):
+        """Very fast ICP implementation using scipy.optimize"""
+        # Create target KDTree only once
+        from scipy.spatial import KDTree
+
+        target_tree = KDTree(target)
+
+        def objective(params):
+            """Objective function for optimization"""
+            # Extract transform parameters [tx, ty, theta]
+            tx, ty, theta = params
+
+            # Create rotation matrix
+            c, s = np.cos(theta), np.sin(theta)
+            R = np.array([[c, -s], [s, c]])
+
+            # Apply transformation
+            transformed = source @ R.T + np.array([tx, ty])
+
+            # Find nearest neighbors
+            distances, _ = target_tree.query(transformed)
+
+            # Return mean squared error
+            return np.mean(distances**2)
+
+        # Initial parameters [tx, ty, theta]
+        if initial_transform is not None:
+            theta = np.arctan2(initial_transform[1, 0], initial_transform[0, 0])
+            tx, ty = initial_transform[0, 3], initial_transform[1, 3]
+            initial_params = [tx, ty, theta]
+        else:
+            initial_params = [0, 0, 0]
+
+        # Run optimization
+        result = optimize.minimize(
+            objective, initial_params, method="Powell", options={"maxiter": 20}
+        )
+
+        # Extract optimized parameters
+        tx, ty, theta = result.x
+
+        # Create result transformation
+        c, s = np.cos(theta), np.sin(theta)
+        transformation = np.eye(4)
+        transformation[0:2, 0:2] = [[c, -s], [s, c]]
+        transformation[0, 3] = tx
+        transformation[1, 3] = ty
+
+        # Calculate fitness
+        transformed = source @ transformation[0:2, 0:2].T + np.array([tx, ty])
+        distances, _ = target_tree.query(transformed)
+        fitness = np.sum(distances < 0.3) / len(distances)
+
+        return transformation, fitness
 
     @staticmethod
     def cart2polar(x, y, offset=(0, 0)):
