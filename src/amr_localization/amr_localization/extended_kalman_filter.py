@@ -9,6 +9,7 @@ import datetime
 import pytz
 from matplotlib.patches import Ellipse
 import rclpy
+import open3d as o3d
 
 
 class EKF(LocalizationModule):
@@ -118,14 +119,17 @@ class EKF(LocalizationModule):
 
     def correct(self, z):
         # Implement the correction step of the EKF
-        x, y, theta = self._pose
-        angles = np.linspace(theta, 2 * np.pi + theta, len(z), endpoint=False)
-        angles = angles % (2 * np.pi)
-        ranges = np.array(
-            [r if not np.isnan(r) else self.sensor_range_min - 0.01 for r in z]
-        )
-        x_cart, y_cart = self.pol2cart(ranges, angles)
-        found_corners = self._corner_finder.find_corners(np.array([x_cart, y_cart]).T)
+        if self._last_pointcloud is not None:
+            x, y, theta = self._pose
+            angles = np.linspace(0, 2 * np.pi, len(z), endpoint=False)
+            ranges = np.array(
+                [r if not np.isnan(r) else self.sensor_range_min - 0.01 for r in z]
+            )
+            x_cart, y_cart = self.pol2cart(ranges, angles)
+
+            found_corners = self._corner_finder.find_corners(
+                np.array([x_cart, y_cart]).T
+            )
 
         corrected_corners = self._correct_found_corners(found_corners)
         for corner in corrected_corners:
@@ -288,6 +292,57 @@ class EKF(LocalizationModule):
                 [np.sin(theta), np.cos(theta)],
             ]
         )
+
+    @staticmethod
+    def match_icp(current_scan, previous_scan, initial_pose=None):
+        """
+        Match two 2D laser scans using Open3D's ICP
+
+        Args:
+            current_scan: Nx2 array of current scan points in cartesian coordinates
+            previous_scan: Nx2 array of previous scan points in cartesian coordinates
+            initial_pose: Optional 3x3 transformation matrix as initial guess
+
+        Returns:
+            transformation: 4x4 transformation matrix
+            fitness: ICP fitness score (higher is better)
+        """
+        # Convert to Open3D point clouds (adding z=0 for 3D requirement)
+        source = o3d.geometry.PointCloud()
+        source.points = o3d.utility.Vector3dVector(
+            np.hstack([current_scan, np.zeros((current_scan.shape[0], 1))])
+        )
+
+        target = o3d.geometry.PointCloud()
+        target.points = o3d.utility.Vector3dVector(
+            np.hstack([previous_scan, np.zeros((previous_scan.shape[0], 1))])
+        )
+
+        # Default initial transformation (identity) if not provided
+        if initial_pose is None:
+            initial_pose = np.eye(4)
+
+        # ICP parameters
+        max_correspondence_distance = (
+            0.3  # Maximum distance between points considered as match
+        )
+        criteria = o3d.pipelines.registration.ICPConvergenceCriteria(
+            max_iteration=50,  # Maximum number of iterations
+            relative_fitness=1e-6,  # Minimum improvement between iterations
+            relative_rmse=1e-6,  # Minimum RMSE improvement between iterations
+        )
+
+        # Run point-to-point ICP
+        result = o3d.pipelines.registration.registration_icp(
+            source,
+            target,
+            max_correspondence_distance,
+            initial_pose,
+            o3d.pipelines.registration.TransformationEstimationPointToPoint(),
+            criteria,
+        )
+
+        return result.transformation, result.fitness
 
     @staticmethod
     def cart2polar(x, y, offset=(0, 0)):
