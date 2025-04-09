@@ -66,6 +66,8 @@ class EKF(LocalizationModule):
             pytz.timezone("Europe/Madrid")
         ).strftime("%Y-%m-%d_%H-%M-%S")
         self._iteration = 0
+        self._last_pose = None
+        self._last_pointcloud = None
 
     def set_initial_pose(self, initial_pose):
         self._pose = initial_pose
@@ -119,54 +121,109 @@ class EKF(LocalizationModule):
 
     def correct(self, z):
         # Implement the correction step of the EKF
-        if self._last_pointcloud is not None:
+        if self._last_pointcloud is not None and self._last_pose is not None:
             x, y, theta = self._pose
+            x_l, y_l, theta_l = self._last_pose
+
+            rel_x = x - x_l
+            rel_y = y - y_l
+            rel_theta = theta - theta_l
+            rel_theta = (rel_theta + np.pi) % (2 * np.pi) - np.pi
+            initial_pose = np.eye(4)
+
+            # Set rotation part (2×2 in the upper left)
+            initial_pose[0:2, 0:2] = [
+                [np.cos(rel_theta), -np.sin(rel_theta)],
+                [np.sin(rel_theta), np.cos(rel_theta)],
+            ]
+
+            # Set translation part (x,y in the right column)
+            initial_pose[0, 3] = rel_x
+            initial_pose[1, 3] = rel_y
+
             angles = np.linspace(0, 2 * np.pi, len(z), endpoint=False)
+            last_angles = np.linspace(
+                0, 2 * np.pi, len(self._last_pointcloud), endpoint=False
+            )
             ranges = np.array(
                 [r if not np.isnan(r) else self.sensor_range_min - 0.01 for r in z]
             )
             x_cart, y_cart = self.pol2cart(ranges, angles)
+            x_l_cart, y_l_cart = self.pol2cart(self._last_pointcloud, last_angles)
 
-            found_corners = self._corner_finder.find_corners(
-                np.array([x_cart, y_cart]).T
+            transformation, fitness = self.match_icp(
+                np.vstack([x_cart, y_cart]).T,
+                np.vstack([x_l_cart, y_l_cart]).T,
+                initial_pose=initial_pose,
+            )
+            theta_icp = np.arctan2(transformation[1, 0], transformation[0, 0])
+            tx = transformation[0, 3]
+            ty = transformation[1, 3]
+
+            # Compute actual robot movement (inverse of the ICP transformation)
+            cos_theta, sin_theta = np.cos(theta_icp), np.sin(theta_icp)
+            robot_rel_x = -(tx * cos_theta + ty * sin_theta)
+            robot_rel_y = -(ty * cos_theta - tx * sin_theta)
+            robot_rel_theta = -theta_icp
+
+            # Convert to global movement
+            prev_x, prev_y, prev_theta = self._last_pose
+            global_dx = robot_rel_x * np.cos(prev_theta) - robot_rel_y * np.sin(
+                prev_theta
+            )
+            global_dy = robot_rel_x * np.sin(prev_theta) + robot_rel_y * np.cos(
+                prev_theta
             )
 
-        corrected_corners = self._correct_found_corners(found_corners)
-        for corner in corrected_corners:
-            dist, ind = self._corner_tree.query(corner, k=1)
-            if dist > self._corner_tolerance:
-                continue
-            corner_x, corner_y = self._corners[ind]
+            # Calculate new global position
+            icp_predicted_x = prev_x + global_dx
+            icp_predicted_y = prev_y + global_dy
+            icp_predicted_theta = (prev_theta + robot_rel_theta) % (2 * np.pi)
 
-            r, theta = self.cart2polar(corner[0], corner[1], offset=(x, y))
-            r_hat, theta_hat = self.cart2polar(
-                corner_x,
-                corner_y,
-                offset=(x, y),
-            )
+            icp_pose = np.array([icp_predicted_x, icp_predicted_y, icp_predicted_theta])
 
-            H = np.array(
+            # Create innovation (difference between ICP-predicted pose and EKF-predicted pose)
+            innovation = icp_pose - np.array(self._pose)
+
+            # Apply EKF update
+            H = np.eye(3)  # Direct observation of state
+            Q = np.diag(
                 [
-                    [
-                        -(corner_x - x) / np.sqrt(r_hat),
-                        -(corner_y - y) / np.sqrt(r_hat),
-                        0,
-                    ],
-                    [(corner_y - y) / r_hat, -(corner_x - x) / r_hat, -1],
-                ]
-            )
-            Q = np.array(
-                [
-                    [self.sigma_z**2, 0],
-                    [0, self.sigma_z**2],
+                    (self.sigma_z / fitness) ** 2,
+                    (self.sigma_z / fitness) ** 2,
+                    (self.sigma_w / fitness) ** 2,
                 ]
             )
             S = H @ self._pose_sigma @ H.T + Q
             K = self._pose_sigma @ H.T @ np.linalg.inv(S)
-            self._pose = self._pose + K @ (
-                np.array([r, theta]) - np.array([r_hat, theta_hat])
-            )
+
+            # Update state and covariance
+            self._pose = tuple(np.array(self._pose) + K @ innovation)
             self._pose_sigma = (np.eye(3) - K @ H) @ self._pose_sigma
+            # H = np.array(
+            #     [
+            #         [
+            #             -(corner_x - x) / np.sqrt(r_hat),
+            #             -(corner_y - y) / np.sqrt(r_hat),
+            #             0,
+            #         ],
+            #         [(corner_y - y) / r_hat, -(corner_x - x) / r_hat, -1],
+            #     ]
+            # )
+            # Q = np.array(
+            #     [
+            #         [self.sigma_z**2, 0],
+            #         [0, self.sigma_z**2],
+            #     ]
+            # )
+            # S = H @ self._pose_sigma @ H.T + Q
+            # K = self._pose_sigma @ H.T @ np.linalg.inv(S)
+            # self._pose = self._pose + K @ (
+            #     np.array([r, theta]) - np.array([r_hat, theta_hat])
+            # )
+            # self._pose_sigma = (np.eye(3) - K @ H) @ self._pose_sigma
+        self._last_pointcloud = z
+        self._last_pose = self._poseº
         return True, self._pose
 
     def show(
