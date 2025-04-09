@@ -9,8 +9,10 @@ import datetime
 import pytz
 from matplotlib.patches import Ellipse
 import rclpy
+import rclpy.logging
 import open3d as o3d
 from scipy import optimize
+from scipy.spatial import KDTree
 
 
 class EKF(LocalizationModule):
@@ -152,10 +154,10 @@ class EKF(LocalizationModule):
             x_cart, y_cart = self.pol2cart(ranges, angles)
             x_l_cart, y_l_cart = self.pol2cart(self._last_pointcloud, last_angles)
 
-            transformation, fitness = self.fast_icp_scipy(
+            transformation, fitness = self.match_icp_with_ransac(
                 np.vstack([x_cart, y_cart]).T,
                 np.vstack([x_l_cart, y_l_cart]).T,
-                # initial_pose=initial_pose,
+                initial_pose,
             )
             theta_icp = np.arctan2(transformation[1, 0], transformation[0, 0])
             tx = transformation[0, 3]
@@ -190,16 +192,16 @@ class EKF(LocalizationModule):
             H = np.eye(3)  # Direct observation of state
             Q = np.diag(
                 [
-                    (self.sigma_z / fitness) ** 2,
-                    (self.sigma_z / fitness) ** 2,
-                    (self.sigma_w / fitness) ** 2,
+                    (self.sigma_z) ** 2,
+                    (self.sigma_z) ** 2,
+                    (self.sigma_z) ** 2,
                 ]
             )
             S = H @ self._pose_sigma @ H.T + Q
             K = self._pose_sigma @ H.T @ np.linalg.inv(S)
 
             # Update state and covariance
-            self._pose = tuple(np.array(self._pose) + K @ innovation)
+            self._pose = np.array(self._pose) + K @ innovation
             self._pose_sigma = (np.eye(3) - K @ H) @ self._pose_sigma
             # H = np.array(
             #     [
@@ -403,10 +405,79 @@ class EKF(LocalizationModule):
         return result.transformation, result.fitness
 
     @staticmethod
+    def match_icp_with_ransac(current_scan, previous_scan, initial_pose=None):
+        """Two-stage ICP with RANSAC global alignment followed by local refinement"""
+        # Create point clouds
+        source = o3d.geometry.PointCloud()
+        source.points = o3d.utility.Vector3dVector(
+            np.hstack([current_scan, np.zeros((current_scan.shape[0], 1))])
+        )
+
+        target = o3d.geometry.PointCloud()
+        target.points = o3d.utility.Vector3dVector(
+            np.hstack([previous_scan, np.zeros((previous_scan.shape[0], 1))])
+        )
+
+        # STAGE 1: RANSAC for global alignment (handles large displacements/rotations)
+        # Extract FPFH features
+        source_fpfh = o3d.pipelines.registration.compute_fpfh_feature(
+            source, o3d.geometry.KDTreeSearchParamHybrid(radius=0.2, max_nn=100)
+        )
+        target_fpfh = o3d.pipelines.registration.compute_fpfh_feature(
+            target, o3d.geometry.KDTreeSearchParamHybrid(radius=0.2, max_nn=100)
+        )
+
+        # Execute global registration using RANSAC
+        ransac_result = o3d.pipelines.registration.registration_ransac_based_on_feature_matching(
+            source,
+            target,
+            source_fpfh,
+            target_fpfh,
+            mutual_filter=True,
+            max_correspondence_distance=0.2,
+            estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(),
+            ransac_n=4,
+            checkers=[
+                o3d.pipelines.registration.CorrespondenceCheckerBasedOnEdgeLength(0.9),
+                o3d.pipelines.registration.CorrespondenceCheckerBasedOnDistance(0.2),
+            ],
+            criteria=o3d.pipelines.registration.RANSACConvergenceCriteria(
+                max_iteration=4000000, confidence=0.99
+            ),
+        )
+
+        # STAGE 2: Refine with point-to-plane ICP
+        source.estimate_normals(
+            o3d.geometry.KDTreeSearchParamHybrid(radius=0.1, max_nn=30)
+        )
+        target.estimate_normals(
+            o3d.geometry.KDTreeSearchParamHybrid(radius=0.1, max_nn=30)
+        )
+
+        # Use best transform as initial pose (prioritize initial_pose if provided)
+        if initial_pose is not None:
+            alignment_pose = initial_pose
+        else:
+            alignment_pose = ransac_result.transformation
+
+        # Run local refinement with ICP
+        icp_result = o3d.pipelines.registration.registration_icp(
+            source,
+            target,
+            0.05,
+            alignment_pose,
+            o3d.pipelines.registration.TransformationEstimationPointToPlane(),
+            o3d.pipelines.registration.ICPConvergenceCriteria(
+                max_iteration=20, relative_fitness=1e-6, relative_rmse=1e-6
+            ),
+        )
+
+        return icp_result.transformation, icp_result.fitness
+
+    @staticmethod
     def fast_icp_scipy(source, target, initial_transform=None):
         """Very fast ICP implementation using scipy.optimize"""
         # Create target KDTree only once
-        from scipy.spatial import KDTree
 
         target_tree = KDTree(target)
 
@@ -438,7 +509,7 @@ class EKF(LocalizationModule):
 
         # Run optimization
         result = optimize.minimize(
-            objective, initial_params, method="Powell", options={"maxiter": 20}
+            objective, initial_params, method="L-BFGS-B", options={"maxiter": 40}
         )
 
         # Extract optimized parameters
