@@ -118,7 +118,6 @@ class LocalizationNode(LifecycleNode):
                 sigma_z=sigma_z,
                 initial_pose=initial_pose,
                 initial_pose_sigma=initial_pose_sigma,
-                corner_tolerance=0.05,
             )
             self._active_localization_module = self._particle_filter
 
