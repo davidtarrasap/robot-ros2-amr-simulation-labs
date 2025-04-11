@@ -61,7 +61,8 @@ class EKF(LocalizationModule):
         self._timestamp = datetime.datetime.now(
             pytz.timezone("Europe/Madrid")
         ).strftime("%Y-%m-%d_%H-%M-%S")
-        self._npoints = 4
+        self._npoints = 16
+        self._window = 3
         self._iteration = 0
         self._rays_difference = 4  # Number of rays between left and right rays
 
@@ -90,8 +91,18 @@ class EKF(LocalizationModule):
         # Step 2: Calculate Jacobian of motion model
         G = np.array(
             [
-                [1, 0, -z_v * self.dt * np.sin(theta)],
-                [0, 1, z_v * self.dt * np.cos(theta)],
+                [
+                    1,
+                    0,
+                    (z_v / (z_w + 0.00001 * np.sign(z_w + 0.0001)))
+                    * (np.cos(theta_new) - np.cos(theta)),
+                ],
+                [
+                    0,
+                    1,
+                    (z_v / (z_w + 0.00001 * np.sign(z_w + 0.0001)))
+                    * (np.sin(theta_new) - np.sin(theta)),
+                ],
                 [0, 0, 1],
             ]
         )
@@ -119,54 +130,16 @@ class EKF(LocalizationModule):
         # Implement the correction step of the EKF
         self._lidar_length = len(z)
         x, y, theta = self._pose
-        ray_increment = 360 / self._lidar_length
-        degree_increment = 360 / self._npoints
-        angles_z = np.linspace(0, 2 * np.pi, self._lidar_length, endpoint=False)
-        x_cart_z, y_cart_z = self.pol2cart(z, angles_z)
-        points = np.array([x_cart_z, y_cart_z]).T
 
-        # Create the angles matching _sense exactly
-
-        angles_center = np.radians([degree_increment * i for i in range(self._npoints)])
-        angles_left = np.radians(
-            [
-                degree_increment * i - self._rays_difference * ray_increment
-                for i in range(self._npoints)
-            ]
-        )
-        angles_right = np.radians(
-            [
-                degree_increment * i + self._rays_difference * ray_increment
-                for i in range(self._npoints)
-            ]
-        )
-        angles = []
-        for a_left, a_center, a_right in zip(angles_left, angles_center, angles_right):
-            angles.extend([a_left, a_center, a_right])
-        angles = np.array(angles)
-        angles = np.mod(angles, 2 * np.pi)  # Ensure angles are in [0, 2*pi]
         z_c = np.array(
             [r if not np.isnan(r) else self._sensor_range_min - 0.01 for r in z]
         )
-        ranges_left = z_c[
-            np.round(self._lidar_length / (2 * np.pi) * angles_left).astype(int)
-        ]
-        ranges_center = z_c[0 :: self._lidar_length // self._npoints]
-        ranges_right = z_c[self._rays_difference :: self._lidar_length // self._npoints]
+        angles = np.linspace(0, 2 * np.pi, self._lidar_length, endpoint=False)
+        x_cart, y_cart = self.pol2cart(z_c, angles)
+        points = np.array([x_cart, y_cart]).T
 
-        ranges = []
-        for left, center, right in zip(ranges_left, ranges_center, ranges_right):
-            ranges.extend(
-                [
-                    left,
-                    center,
-                    right,
-                ]
-            )
+        # Create the angles matching _sense exactly
 
-        ranges = np.array(ranges)
-
-        x_cart, y_cart = self.pol2cart(ranges, angles)
         predicted_ranges = np.array(self._sense(self._pose))
         x_p_cart, y_p_cart = self.pol2cart(predicted_ranges, angles)
         points_measured = np.array([x_cart, y_cart]).T
@@ -175,38 +148,20 @@ class EKF(LocalizationModule):
         markers = []
         self.fitted_lines = []  # Store fitted lines for plotting
         self.selected_points = []
-        for i in range(1, len(points_measured), 3):
-            line_params_measured = self._fit_line(
-                np.array(
-                    [
-                        points_measured[i - 1],
-                        points_measured[i],
-                        points_measured[(i + 1)],
-                    ]
-                )
-            )
+        for i in range(0, len(points_measured), len(points_measured) // self._npoints):
+            selected_points_measured = []
+            selected_points_simulated = []
+            for j in range(-self._window, self._window + 1):
+                selected_points_measured.append(points_measured[i + j])
+                selected_points_simulated.append(points_simulated[i + j])
+            line_params_measured = self._fit_line(np.array(selected_points_measured))
             # rclpy.logging.get_logger("Lidar").warn(
             #     f"Considered points: {points_measured[i - 1]}, {points_measured[i]}, {points_measured[(i + 1)]}"
             # )
-            line_params_simulated = self._fit_line(
-                np.array(
-                    [
-                        points_simulated[i - 1],
-                        points_simulated[i],
-                        points_simulated[(i + 1)],
-                    ]
-                )
-            )
-            self.selected_points.extend(
-                [
-                    points_measured[i - 1],
-                    points_simulated[i - 1],
-                    points_measured[i],
-                    points_simulated[i],
-                    points_measured[(i + 1)],
-                    points_simulated[(i + 1)],
-                ]
-            )
+            line_params_simulated = self._fit_line(np.array(selected_points_simulated))
+            for m, s in zip(selected_points_measured, selected_points_simulated):
+                self.selected_points.append(m)
+                self.selected_points.append(s)
 
             # rclpy.logging.get_logger("Lidar").warn(
             #     f"Parameters: {line_params_measured}, {line_params_simulated}"
@@ -234,21 +189,21 @@ class EKF(LocalizationModule):
             H = np.array(
                 [
                     [
-                        -(marker_simulated[0] - x) / np.sqrt(r_hat),
-                        -(marker_simulated[1] - y) / np.sqrt(r_hat),
+                        0,
+                        0,
                         0,
                     ],
                     [
-                        (marker_simulated[1] - y) / r_hat,
-                        -(marker_simulated[0] - x) / r_hat,
+                        0,
+                        0,
                         -1,
                     ],
                 ]
             )
             Q = np.array(
                 [
-                    [(self.sigma_z) ** 2, 0],
-                    [0, (self.sigma_z) ** 2],
+                    [(self.sigma_z / 4) ** 2, 0],
+                    [0, (self.sigma_z / 4) ** 2],
                 ]
             )
             S = H @ self._pose_sigma @ H.T + Q
@@ -261,11 +216,11 @@ class EKF(LocalizationModule):
             self._pose = tuple(pose_array + K @ innovation)
             # rclpy.logging.get_logger("Lidar").warn(f"Updated: {self._pose}")
             self._pose_sigma = (np.eye(3) - K @ H) @ self._pose_sigma
-            self._pose_sigma = (
-                self._pose_sigma + self._pose_sigma.T
-            ) / 2  # Ensure symmetry
-        if markers != []:
-            self._plot_markers(markers, points)
+            # self._pose_sigma = (
+            #     self._pose_sigma + self._pose_sigma.T
+            # ) / 2  # Ensure symmetry
+        # if markers != []:
+        #     self._plot_markers(markers, points)
         return True, self._pose
 
     def _plot_markers(self, markers, scan):
@@ -301,33 +256,8 @@ class EKF(LocalizationModule):
 
         """
         z_hat: list[float] = []
-
-        lidar_rays_center = self._lidar_rays(
-            particle, tuple(range(self._npoints)), 360 / self._npoints
-        )
-        lidar_rays_left = self._lidar_rays(
-            particle,
-            tuple(range(self._npoints)),
-            360 / self._npoints,
-            -self._rays_difference,
-        )
-        lidar_rays_right = self._lidar_rays(
-            particle,
-            tuple(range(self._npoints)),
-            360 / self._npoints,
-            self._rays_difference,
-        )
-        lidar_rays = []
-        for left, center, right in zip(
-            lidar_rays_left, lidar_rays_center, lidar_rays_right
-        ):
-            lidar_rays.extend(
-                [
-                    left,
-                    center,
-                    right,
-                ]
-            )
+        n_rays: int = 240
+        lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
         z_hat = [
             self._map.check_collision(lidar_ray, compute_distance=True)[1]
             for lidar_ray in lidar_rays
@@ -348,7 +278,6 @@ class EKF(LocalizationModule):
         pose: tuple[float, float, float],
         indices: tuple[float],
         degree_increment: float = 1.5,
-        offset: float = 0,
     ) -> list[list[tuple[float, float]]]:
         """Determines the simulated LiDAR ray segments for a given robot pose.
 
@@ -372,9 +301,7 @@ class EKF(LocalizationModule):
         rays = []
 
         for index in indices:
-            ray_angle = np.radians(
-                degree_increment * index + offset * 360 / self._lidar_length
-            )
+            ray_angle = np.radians(degree_increment * index)
             x_end = x_start + self._sensor_range_max * np.cos(theta + ray_angle)
             y_end = y_start + self._sensor_range_max * np.sin(theta + ray_angle)
             rays.append([(x_start, y_start), (x_end, y_end)])

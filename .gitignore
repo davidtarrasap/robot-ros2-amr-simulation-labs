@@ -8,3 +8,6 @@ __pycache__/
 .devcontainer/
 .vscode/
 images/
+tmp/*
+tmp/
+prof/

@@ -6,7 +6,7 @@ import math
 
 def generate_launch_description():
     world = "project"
-    start = (0.2, -0.6, math.radians(0))
+    start = (-1.0, -1.0, math.radians(90))
     goal = (-0.6, 1.0)
 
     particles = 100
@@ -40,6 +40,7 @@ def generate_launch_description():
     localization_node = LifecycleNode(
         package="amr_localization",
         executable="localization",
+        # prefix="python3 -m cProfile -o ./prof/ros_profiles/localization.prof",
         name="localization",
         namespace="",
         output="screen",
@@ -63,6 +64,7 @@ def generate_launch_description():
         package="amr_planning",
         executable="probabilistic_roadmap",
         name="probabilistic_roadmap",
+        # prefix="python3 -m cProfile -o ./prof/ros_profiles/roadmap.prof",
         namespace="",
         output="screen",
         arguments=["--ros-args", "--log-level", "WARN"],
@@ -86,6 +88,7 @@ def generate_launch_description():
     pure_pursuit_node = LifecycleNode(
         package="amr_control",
         executable="pure_pursuit",
+        # prefix="python3 -m cProfile -o ./prof/ros_profiles/pure_pursuit.prof",
         name="pure_pursuit",
         namespace="",
         output="screen",
@@ -96,6 +99,7 @@ def generate_launch_description():
     coppeliasim_node = LifecycleNode(
         package="amr_simulation",
         executable="coppeliasim",
+        # prefix="python3 -m cProfile -o ./prof/ros_profiles/coppeliasim.prof",  # Add this line
         name="coppeliasim",
         namespace="",
         output="screen",
