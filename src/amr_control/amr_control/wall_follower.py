@@ -26,6 +26,7 @@ class WallFollower:
         self._lidar_to_chassis_distance: float = 0.03
         self._lidar_center_offset = 0.0075
         self._angle_turned: float = 0.0
+        self._extra_margin_multiplier = 3
 
         # -- Parameters to compute w --
         self._w_max: float = 1.0
@@ -48,9 +49,7 @@ class WallFollower:
 
         self._state: int = States.FORWARD
 
-    def compute_commands(
-        self, z_scan: list[float], z_v: float, z_w: float
-    ) -> tuple[float, float]:
+    def compute_commands(self, z_scan: list[float], z_v: float, z_w: float) -> tuple[float, float]:
         """Wall following exploration algorithm.
 
         Args:
@@ -85,10 +84,7 @@ class WallFollower:
             else:
                 diference_distance = self._reference_distance - right_distance
 
-            if (
-                front_distance
-                < self._reference_distance + self._lidar_to_chassis_distance
-            ):
+            if front_distance < self._reference_distance + self._lidar_to_chassis_distance:
                 self._front_stop_distance = front_distance
                 self._state = States.TURNING
 
@@ -104,37 +100,44 @@ class WallFollower:
 
         # -- Turning State Logic --
         if self._state == States.TURNING:
+            # v = 0.0
+            # stop_direction_distance = (
+            #     right_distance - self._lidar_center_offset
+            #     if self._w_turn_sign > 0
+            #     else left_distance
+            # )
+            # self._angle_turned += abs(z_w) * self._dt
+            # if (
+            #     abs(
+            #         self._lidar_to_chassis_distance
+            #         + stop_direction_distance
+            #         - self._front_stop_distance
+            #     )
+            #     < self._tol
+            # ) and abs(self._angle_turned) > np.pi / 4:
+
+            #     w = 0.0
+            #     self._angle_turned = 0.0
+            #     self._state = States.FORWARD
+
+            # else:
+            #     w = self._w_turn_sign * self._w_turn_step
+
             v = 0.0
-            stop_direction_distance = (
-                right_distance - self._lidar_center_offset
-                if self._w_turn_sign > 0
-                else left_distance
-            )
-            self._angle_turned += abs(z_w) * self._dt
-            if (
-                abs(
-                    self._lidar_to_chassis_distance
-                    + stop_direction_distance
-                    - self._front_stop_distance
-                )
-                < self._tol
-            ) and abs(self._angle_turned) > np.pi / 4:
-
+            # stop_direction_distance = right_distance if self._w_turn_sign > 0 else left_distance
+            if front_distance > self._extra_margin_multiplier * self._front_stop_distance:
                 w = 0.0
-                self._angle_turned = 0.0
                 self._state = States.FORWARD
-
             else:
                 w = self._w_turn_sign * self._w_turn_step
+
             return v, w
 
         # -- Compute w --
         w = max(
             min(
                 self._w_kp * diference_distance
-                + self._w_kd
-                * (diference_distance - self._earlier_diference_distance)
-                / self._dt
+                + self._w_kd * (diference_distance - self._earlier_diference_distance) / self._dt
                 + self._w_ki * self._diference_distance_integrated,
                 self._w_max,
             ),
@@ -148,12 +151,11 @@ class WallFollower:
         # -- Compute v --
         v = max(
             min(
-                self._v_kp / ((w) ** 2 + 1) +
+                self._v_kp / ((w) ** 2 + 1)
+                +
                 # self._v_kp*front_distance +
                 self._v_ki * self._front_distance_integrated
-                + self._v_kd
-                * (self._earlier_front_distance - front_distance)
-                / self._dt,
+                + self._v_kd * (self._earlier_front_distance - front_distance) / self._dt,
                 self._v_max,
             ),
             -self._v_max,

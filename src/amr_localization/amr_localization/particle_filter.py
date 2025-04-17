@@ -349,7 +349,7 @@ class ParticleFilter(LocalizationModule):
 
         """
         z_hat: list[float] = []
-        n_rays: int = 8
+        n_rays: int = 16
         # TODO: 3.6. Complete the missing function body with your code.
         lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
         z_hat = [
