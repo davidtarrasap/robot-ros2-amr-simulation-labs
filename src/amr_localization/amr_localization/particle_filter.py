@@ -180,12 +180,11 @@ class ParticleFilter(LocalizationModule):
             ):
                 self._particles[i][0] = collision[0]
                 self._particles[i][1] = collision[1]
-                
+
     def correct(self, z):
         self.resample(z)
         localized, pose = self.compute_pose()
         return localized, pose
-        
 
     def resample(self, measurements: list[float]) -> None:
         """Samples a new set of particles.
@@ -317,12 +316,15 @@ class ParticleFilter(LocalizationModule):
         particles = np.empty((particle_count, 3), dtype=object)
 
         # TODO: 3.4. Complete the missing function body with your code.
+        x_min, y_min, x_max, y_max = self._map.bounds()
         for i in range(particle_count):
 
             if global_localization:
-                x, y = (2 * random.random() - 1 for _ in range(2))
+                x = (x_max - x_min) * random.random() + x_min
+                y = (y_max - y_min) * random.random() + y_min
                 while not self._map.contains((x, y)):
-                    x, y = (2 * random.random() - 1 for _ in range(2))
+                    x = (x_max - x_min) * random.random() + x_min
+                    y = (y_max - y_min) * random.random() + y_min
                 theta = random.randint(0, 3) * np.pi / 2
             else:
                 x = initial_pose[0] + random.gauss(0, initial_pose_sigma[0])

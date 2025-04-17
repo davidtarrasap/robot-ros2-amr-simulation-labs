@@ -7,6 +7,7 @@ import math
 def generate_launch_description():
     world = "project"
     start = (-1.0, -1.0, math.radians(90))
+    # start = (0.2, -0.6, math.radians(0))
     goal = (-0.6, 1.0)
 
     # particle_filter_node = LifecycleNode(
@@ -59,7 +60,7 @@ def generate_launch_description():
         parameters=[
             {
                 "connection_distance": 0.15,
-                "enable_plot": True,
+                "enable_plot": False,
                 "goal": goal,
                 "grid_size": 0.1,
                 "node_count": 250,
