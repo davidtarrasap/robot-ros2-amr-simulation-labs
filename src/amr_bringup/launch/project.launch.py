@@ -10,30 +10,10 @@ def generate_launch_description():
     # start = (0.2, -0.6, math.radians(0))
     goal = (-0.6, 1.0)
 
-    # particle_filter_node = LifecycleNode(
-    #     package="amr_localization",
-    #     executable="particle_filter",
-    #     name="particle_filter",
-    #     namespace="",
-    #     output="screen",
-    #     arguments=["--ros-args", "--log-level", "WARN"],
-    #     parameters=[
-    #         {
-    #             "enable_plot": False,
-    #             "global_localization": True,
-    #             "particles": 2000,
-    #             "sigma_v": 0.05,
-    #             "sigma_w": 0.1,
-    #             "sigma_z": 0.2,
-    #             "world": world,
-    #         }
-    #     ],
-    # )
-
-    localization_node = LifecycleNode(
+    particle_filter_node = LifecycleNode(
         package="amr_localization",
-        executable="localization",
-        name="localization",
+        executable="particle_filter",
+        name="particle_filter",
         namespace="",
         output="screen",
         arguments=["--ros-args", "--log-level", "WARN"],
@@ -49,6 +29,26 @@ def generate_launch_description():
             }
         ],
     )
+
+    # localization_node = LifecycleNode(
+    #     package="amr_localization",
+    #     executable="localization",
+    #     name="localization",
+    #     namespace="",
+    #     output="screen",
+    #     arguments=["--ros-args", "--log-level", "WARN"],
+    #     parameters=[
+    #         {
+    #             "enable_plot": False,
+    #             "global_localization": True,
+    #             "particles": 2000,
+    #             "sigma_v": 0.05,
+    #             "sigma_w": 0.1,
+    #             "sigma_z": 0.2,
+    #             "world": world,
+    #         }
+    #     ],
+    # )
 
     probabilistic_roadmap_node = LifecycleNode(
         package="amr_planning",
@@ -119,8 +119,8 @@ def generate_launch_description():
         parameters=[
             {
                 "node_startup_order": (
-                    # "particle_filter",
-                    "localization",
+                    "particle_filter",
+                    # "localization",
                     "probabilistic_roadmap",
                     "wall_follower",
                     "pure_pursuit",
@@ -132,8 +132,8 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            # particle_filter_node,
-            localization_node,
+            particle_filter_node,
+            # localization_node,
             probabilistic_roadmap_node,
             wall_follower_node,
             pure_pursuit_node,
