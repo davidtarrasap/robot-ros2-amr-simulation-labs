@@ -101,14 +101,10 @@ class PurePursuitNode(LifecycleNode):
 
         """
         # TODO: 4.8. Complete the function body with your code (i.e., replace the pass statement).
-
-        path = [
-            (pose.pose.position.x, pose.pose.position.y)
-            for pose in path_msg.poses
+        self._pure_pursuit._path = [
+            (pose_stamped.pose.position.x, pose_stamped.pose.position.y)
+            for pose_stamped in path_msg.poses
         ]
-        
-        self._pure_pursuit.path = path
-        self._pure_pursuit._prepared = False
 
     def _publish_velocity_commands(self, v: float, w: float) -> None:
         """Publishes velocity commands in a geometry_msgs.msg.TwistStamped message.
