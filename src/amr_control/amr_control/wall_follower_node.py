@@ -1,5 +1,7 @@
 import rclpy
 from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
+from nav_msgs.msg import Path
+
 from rclpy.qos import (
     QoSProfile,
     QoSDurabilityPolicy,
@@ -34,6 +36,7 @@ class WallFollowerNode(LifecycleNode):
         # Parameters
         self.declare_parameter("dt", 0.05)
         self.declare_parameter("enable_localization", False)
+        self._has_path = False
 
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
         """Handles a configuring transition.
@@ -73,6 +76,7 @@ class WallFollowerNode(LifecycleNode):
                         self, PoseStamped, "pose", qos_profile=10
                     )
                 )
+            self._path_sub = self.create_subscription(Path, "path", self._path_callback, 10)
             ts = message_filters.ApproximateTimeSynchronizer(
                 self._subscribers, queue_size=10, slop=9
             )
@@ -121,7 +125,7 @@ class WallFollowerNode(LifecycleNode):
             pose_msg: Message containing the estimated robot pose.
 
         """
-        if not pose_msg.localized:
+        if not pose_msg.localized and not self._has_path:
             # Parse the odometry from the Odometry message (i.e., read z_v and z_w).
             z_v: float = odom_msg.twist.twist.linear.x
             z_w: float = odom_msg.twist.twist.angular.z
@@ -135,6 +139,15 @@ class WallFollowerNode(LifecycleNode):
 
             # Publish
             self._publish_velocity_commands(v, w)
+        else:
+            # Robot is localized, stop the robot and do not publish any more commands.
+            self._publish_velocity_commands(0.0, 0.0)
+        
+    def _path_callback(self, path_msg: Path):
+
+        if path_msg.poses:
+            self.get_logger().info("Path received: deteniendo wall_follower.")
+            self._has_path = True
 
     def _publish_velocity_commands(self, v: float, w: float) -> None:
         """Publishes velocity commands in a geometry_msgs.msg.TwistStamped message.

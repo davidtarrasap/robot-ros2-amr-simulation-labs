@@ -29,7 +29,7 @@ class WallFollower:
         self._lidar_center_offset = 0.0075
         self._angle_turned: float = 0.0
         self._turn_angle_threshold: float = np.pi / 2
-        self._extra_margin_multiplier = 4
+        self._extra_margin_multiplier = 4.15
 
         # -- Parameters to compute w --
         self._w_max: float = 1.0
@@ -39,11 +39,11 @@ class WallFollower:
         self._diference_distance_integrated: float = 0.0
         self._earlier_right_distance: float = 0.0
         self._earlier_diference_distance: float = 0.0
-        self._w_turn_step: float = 1.0
+        self._w_turn_step: float = 0.75
         self._w_turn_sign: int = 1
 
-        self._parallel_tol_dist: float = 0.0075
-        self._parallel_tol_area: float = 0.0075
+        self._parallel_tol_dist: float = 0.008
+        self._parallel_tol_area: float = 0.008
 
         # -- Parameters to compute v --
         self._v_max: float = 0.2
@@ -129,6 +129,8 @@ class WallFollower:
             ) or self._angle_turned >= self._turn_angle_threshold:
                 w = 0.0
                 self._state = States.FORWARD
+                self._reference_distance = None
+                self._angle_turned = 0.0
             else:
                 w = w_cand
 

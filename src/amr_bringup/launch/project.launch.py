@@ -6,8 +6,8 @@ import math
 
 def generate_launch_description():
     world = "project"
-    start = (-1.0, 0.6, math.radians(180))
-    goal = (-0.6, 1.0)
+    start = (-0.6, 1.0, math.radians(90))
+    goal = (-1.0, 0.6)
 
     particle_filter_node = LifecycleNode(
         package="amr_localization",
