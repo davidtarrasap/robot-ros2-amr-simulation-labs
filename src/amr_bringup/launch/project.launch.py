@@ -6,7 +6,7 @@ import math
 
 def generate_launch_description():
     world = "project"
-    start = (-1.0, -1.0, math.radians(-90))
+    start = (0.2, -0.6, math.radians(0))
     goal = (1.0, 1.0)
 
     particle_filter_node = LifecycleNode(

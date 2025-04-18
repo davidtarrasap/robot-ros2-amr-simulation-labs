@@ -125,22 +125,23 @@ class WallFollowerNode(LifecycleNode):
             pose_msg: Message containing the estimated robot pose.
 
         """
-        if not pose_msg.localized and not self._has_path:
-            # Parse the odometry from the Odometry message (i.e., read z_v and z_w).
-            z_v: float = odom_msg.twist.twist.linear.x
-            z_w: float = odom_msg.twist.twist.angular.z
+        # Logic to stop the wall follower when a path is received and to stop the wall follower when the robot is localized.
+        if pose_msg.localized and not self._has_path:
+            self.get_logger().info("WallFollower: localizado, esperando ruta...")
+            self._publish_velocity_commands(0.0, 0.0)
+            return
 
-            # Parse LiDAR measurements from the LaserScan message (i.e., read z_scan).
-            z_scan: list[float] = scan_msg.ranges
-            
-            # Execute wall follower
+        # If a path is received, stop the wall follower.
+        if self._has_path:
+            return
+        # If the robot is not localized, compute the wall-following commands.
+        if not pose_msg.localized:
+            z_v = odom_msg.twist.twist.linear.x
+            z_w = odom_msg.twist.twist.angular.z
             v, w = self._wall_follower.compute_commands(scan_msg, z_v, z_w)
-            self.get_logger().info(f"Commands: v = {v:.3f} m/s, w = {w:+.3f} rad/s")
-
-            # Publish
+            self.get_logger().info(f"WF Commands: v = {v:.3f}, w = {w:+.3f}")
             self._publish_velocity_commands(v, w)
         else:
-            # Robot is localized, stop the robot and do not publish any more commands.
             self._publish_velocity_commands(0.0, 0.0)
         
     def _path_callback(self, path_msg: Path):
