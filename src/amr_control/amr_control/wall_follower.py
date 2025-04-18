@@ -100,6 +100,7 @@ class WallFollower:
 
         # -- Turning State Logic --
         if self._state == States.TURNING:
+            # --- 90 degree turn ---
             # v = 0.0
             # stop_direction_distance = (
             #     right_distance - self._lidar_center_offset
@@ -123,9 +124,27 @@ class WallFollower:
             # else:
             #     w = self._w_turn_sign * self._w_turn_step
 
+            # # --- Turn until enough margin in front
+            # v = 0.0
+            # # stop_direction_distance = right_distance if self._w_turn_sign > 0 else left_distance
+            # if front_distance > self._extra_margin_multiplier * self._front_stop_distance:
+            #     w = 0.0
+            #     self._state = States.FORWARD
+            # else:
+            #     w = self._w_turn_sign * self._w_turn_step
+
+            # --- Turn until enough margin in front and pararel front to the robot axis
             v = 0.0
             # stop_direction_distance = right_distance if self._w_turn_sign > 0 else left_distance
-            if front_distance > self._extra_margin_multiplier * self._front_stop_distance:
+            if (
+                front_distance > self._extra_margin_multiplier * self._front_stop_distance
+                and self.points_paralel_to_axis(
+                    z_scan[(front_index - 2) % len(z_scan)],
+                    z_scan[front_index],
+                    z_scan[(front_index + 2) % len(z_scan)],
+                )
+            ):
+                # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
                 w = 0.0
                 self._state = States.FORWARD
             else:
@@ -163,3 +182,18 @@ class WallFollower:
         self._front_distance_integrated += front_distance * self._dt
         self._earlier_front_distance = front_distance
         return v, w
+
+    @staticmethod
+    def area(a, b, c):
+        return 0.5 * abs(a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+
+    @staticmethod
+    def norm(a):
+        return (a[0] ** 2 + a[1] ** 2) ** 0.5
+
+    def points_paralel_to_axis(self, a, b, c):
+        if self.norm(a) - self.norm(c) > 0.01:
+            return False
+        if self.area(a, b, c) > 0.01:
+            return False
+        return True
