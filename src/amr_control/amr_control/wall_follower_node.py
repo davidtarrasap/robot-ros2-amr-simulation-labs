@@ -130,7 +130,7 @@ class WallFollowerNode(LifecycleNode):
             z_scan: list[float] = scan_msg.ranges
             
             # Execute wall follower
-            v, w = self._wall_follower.compute_commands(z_scan, z_v, z_w)
+            v, w = self._wall_follower.compute_commands(scan_msg, z_v, z_w)
             self.get_logger().info(f"Commands: v = {v:.3f} m/s, w = {w:+.3f} rad/s")
 
             # Publish
