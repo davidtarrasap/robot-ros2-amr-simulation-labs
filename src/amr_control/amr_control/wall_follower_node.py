@@ -126,6 +126,7 @@ class WallFollowerNode(LifecycleNode):
 
         """
         # Logic to stop the wall follower when a path is received and to stop the wall follower when the robot is localized.
+        #self.get_logger().warn(f"[WF] localized={pose_msg.localized}, has_path={self._has_path}")
         if pose_msg.localized and not self._has_path:
             self.get_logger().info("WallFollower: localizado, esperando ruta...")
             self._publish_velocity_commands(0.0, 0.0)
@@ -133,6 +134,8 @@ class WallFollowerNode(LifecycleNode):
 
         # If a path is received, stop the wall follower.
         if self._has_path:
+            #self.get_logger().warn("[WF] Ruta recibida — STOP definitivo")
+            self._publish_velocity_commands(0.0, 0.0)
             return
         # If the robot is not localized, compute the wall-following commands.
         if not pose_msg.localized:
@@ -149,6 +152,7 @@ class WallFollowerNode(LifecycleNode):
         if path_msg.poses:
             self.get_logger().info("Path received: deteniendo wall_follower.")
             self._has_path = True
+            self._publish_velocity_commands(0.0, 0.0)
 
     def _publish_velocity_commands(self, v: float, w: float) -> None:
         """Publishes velocity commands in a geometry_msgs.msg.TwistStamped message.
