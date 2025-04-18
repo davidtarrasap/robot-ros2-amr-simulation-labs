@@ -29,7 +29,7 @@ class WallFollower:
         self._lidar_center_offset = 0.0075
         self._angle_turned: float = 0.0
         self._turn_angle_threshold: float = np.pi / 2
-        self._extra_margin_multiplier = 4.15
+        self._extra_margin_multiplier = 4.3
 
         # -- Parameters to compute w --
         self._w_max: float = 1.0
