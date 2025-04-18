@@ -1,5 +1,7 @@
 from enum import Enum
 import numpy as np
+import rclpy
+import rclpy.logging
 
 
 class States(Enum):
@@ -21,7 +23,7 @@ class WallFollower:
 
         # -- General parameters --
         self._reference_distance: float = None
-        self._front_stop_distance: float = 0.0
+        self._front_stop_distance: float = 0.1
         self._tol = 0.01
         self._lidar_to_chassis_distance: float = 0.03
         self._lidar_center_offset = 0.0075
@@ -36,7 +38,7 @@ class WallFollower:
         self._diference_distance_integrated: float = 0.0
         self._earlier_right_distance: float = 0.0
         self._earlier_diference_distance: float = 0.0
-        self._w_turn_step: float = 0.7
+        self._w_turn_step: float = 1.5
         self._w_turn_sign: int = 1
 
         # -- Parameters to compute v --
@@ -84,8 +86,12 @@ class WallFollower:
             else:
                 diference_distance = self._reference_distance - right_distance
 
-            if front_distance < self._reference_distance + self._lidar_to_chassis_distance:
-                self._front_stop_distance = front_distance
+            # if front_distance < self._reference_distance + self._lidar_to_chassis_distance:
+            if front_distance < self._front_stop_distance:
+                # self._front_stop_distance = front_distance
+                rclpy.logging.get_logger("Wall follower").warn(
+                    "Change state from FORWARD to TURNING"
+                )
                 self._state = States.TURNING
 
                 v = 0.0
@@ -144,7 +150,9 @@ class WallFollower:
                     z_scan[(front_index + 2) % len(z_scan)],
                 )
             ):
-                # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
+                rclpy.logging.get_logger("Wall follower").warn(
+                    "Change state from TURNING to FORWARD"
+                )
                 w = 0.0
                 self._state = States.FORWARD
             else:
