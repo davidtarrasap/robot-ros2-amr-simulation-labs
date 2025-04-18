@@ -28,7 +28,8 @@ class WallFollower:
         self._lidar_to_chassis_distance: float = 0.03
         self._lidar_center_offset = 0.0075
         self._angle_turned: float = 0.0
-        self._extra_margin_multiplier = 3
+        self._turn_angle_threshold: float = np.pi / 2
+        self._extra_margin_multiplier = 4
 
         # -- Parameters to compute w --
         self._w_max: float = 1.0
@@ -38,8 +39,11 @@ class WallFollower:
         self._diference_distance_integrated: float = 0.0
         self._earlier_right_distance: float = 0.0
         self._earlier_diference_distance: float = 0.0
-        self._w_turn_step: float = 1.5
+        self._w_turn_step: float = 1.0
         self._w_turn_sign: int = 1
+
+        self._parallel_tol_dist: float = 0.0075
+        self._parallel_tol_area: float = 0.0075
 
         # -- Parameters to compute v --
         self._v_max: float = 0.2
@@ -64,66 +68,69 @@ class WallFollower:
             v: Velocidad lineal [m/s].
             w: Velocidad angular [rad/s].
         """
-        # --- Extrae rangos y ángulos ---
         z_scan = scan.ranges
         angle_min = scan.angle_min
         angle_inc = scan.angle_increment
         n = len(z_scan)
 
-        # Índices de frente, derecha e izquierda
+        # índices frente, derecha e izquierda
         front_i = 0
-        right_i = 3 * n // 4
-        left_i = n // 4
+        right_i = 3*n//4
+        left_i  = n//4
 
-        # Distancias 
         front_distance = z_scan[front_i]
         right_distance = z_scan[right_i]
-        left_distance = z_scan[left_i]
+        left_distance  = z_scan[left_i]
 
-        # -- Lógica de estado FORWARD --
+        # Estado FORWARD
         if self._state == States.FORWARD:
             if self._reference_distance is None:
-                self._reference_distance = (left_distance + right_distance) / 2
+                self._reference_distance = (left_distance + right_distance)/2
 
-            if left_distance < right_distance:
-                diference_distance = left_distance - self._reference_distance
-            else:
-                diference_distance = self._reference_distance - right_distance
+            diference_distance = (
+                left_distance - self._reference_distance
+                if left_distance < right_distance
+                else self._reference_distance - right_distance
+            )
 
+            # si choca, pasamos a TURNING
             if front_distance < self._reference_distance + self._lidar_to_chassis_distance:
-                # Cambio a TURNING
                 self._front_stop_distance = front_distance
                 self._state = States.TURNING
-                # Reset variables de control
-                v = 0.0; w = 0.0
-                self._front_distance_integrated = 0.0
+                self._angle_turned = 0.0
                 self._diference_distance_integrated = 0.0
-                self._earlier_front_distance = 0.0
+                self._front_distance_integrated   = 0.0
                 self._earlier_diference_distance = 0.0
-                self._w_turn_sign = (1 if left_distance > right_distance else -1)
+                self._earlier_front_distance     = 0.0
+                self._w_turn_sign = (1 if left_distance>right_distance else -1)
 
-        # -- Lógica de estado TURNING --
+        # Estado TURNING
         if self._state == States.TURNING:
             v = 0.0
 
-            # Función interna para pasar índice → punto (x,y)
+            # función para convertir un índice de rayo a punto (x,y)
             def ray_point(idx):
                 i = idx % n
                 d = z_scan[i]
-                theta = angle_min + i * angle_inc
-                return (d * np.cos(theta), d * np.sin(theta))
+                theta = angle_min + i*angle_inc
+                return (d*np.cos(theta), d*np.sin(theta))
 
-            # Comprueba si ya hay suficiente margen y paralelismo adelante
-            p1 = ray_point(front_i - 2)
+            p1 = ray_point(front_i-2)
             p2 = ray_point(front_i)
-            p3 = ray_point(front_i + 2)
+            p3 = ray_point(front_i+2)
 
-            if (front_distance > self._extra_margin_multiplier * self._front_stop_distance
-                    and self.points_paralel_to_axis(p1, p2, p3)):
+            w_cand = self._w_turn_sign * self._w_turn_step
+            self._angle_turned += abs(w_cand)*self._dt
+
+            # salimos si recuperamos margen+paralelismo o giramos ≥ umbral
+            if (
+                front_distance > self._extra_margin_multiplier*self._front_stop_distance
+                and self.points_paralel_to_axis(p1, p2, p3)
+            ) or self._angle_turned >= self._turn_angle_threshold:
                 w = 0.0
                 self._state = States.FORWARD
             else:
-                w = self._w_turn_sign * self._w_turn_step
+                w = w_cand
 
             return v, w
 
@@ -304,8 +311,8 @@ class WallFollower:
         return (a[0] ** 2 + a[1] ** 2) ** 0.5
 
     def points_paralel_to_axis(self, a, b, c):
-        if self.norm(a) - self.norm(c) > 0.01:
+        if self.norm(a) - self.norm(c) > self._parallel_tol_dist:
             return False
-        if self.area(a, b, c) > 0.01:
+        if self.area(a, b, c) > self._parallel_tol_area:
             return False
         return True
