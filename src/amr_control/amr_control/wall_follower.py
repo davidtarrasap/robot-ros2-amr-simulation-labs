@@ -304,8 +304,8 @@ class WallFollower:
         return (a[0] ** 2 + a[1] ** 2) ** 0.5
 
     def points_paralel_to_axis(self, a, b, c):
-        if a - c > 0.01:
+        if self.norm(a) - self.norm(c) > 0.01:
             return False
-        #if self.area(a, b, c) > 0.01:
-        #    return False
+        if self.area(a, b, c) > 0.01:
+            return False
         return True

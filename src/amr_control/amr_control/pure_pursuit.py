@@ -68,7 +68,22 @@ class PurePursuit:
 
         else:
             (x_c, y_c), origin_idx = self._find_closest_point(x, y)
-            x_l, y_l = self._find_target_point((x_c, y_c), origin_idx)
+
+            valid_targets = []
+            for px, py in self._path[origin_idx:]:
+                beta = np.arctan2(py - y, px - x)
+                alpha = (beta - theta + np.pi) % (2*np.pi) - np.pi
+                if abs(alpha) <= np.pi/2:
+                    valid_targets.append((px, py))
+            candidates = valid_targets or self._path[origin_idx:]
+
+            x_l, y_l = min(
+                candidates,
+                key=lambda p: abs(np.hypot(p[0]-x, p[1]-y) - self._lookahead_distance)
+            )
+
+
+
             beta = np.arctan2(y_l - y, x_l - x)
             # plt.clf()
             # plt.plot(x_l, y_l, "ro")
@@ -83,9 +98,10 @@ class PurePursuit:
             alpha = alpha - (2 * np.pi) if alpha > np.pi else alpha
             l = np.sqrt((x_l - x) ** 2 + (y_l - y) ** 2)
             r = l / (2 * np.sin(alpha))
-            if abs(r) > 0.15 and abs(alpha) > np.pi / 2:
-                v = 0.0
-                w = np.sign(alpha)
+            if abs(alpha) > np.pi/2:
+                v = 0.05               
+                w = 0.5 * np.sign(alpha)  # giro más suave
+                return v, w
             else:
                 v = 0.15
                 w = v / r
