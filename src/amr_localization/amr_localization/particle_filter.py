@@ -8,6 +8,7 @@ import rclpy
 
 from amr_localization.localization_module import LocalizationModule
 from amr_localization.maps import Map
+from amr_localization.sampling_test import 
 from matplotlib import pyplot as plt
 from sklearn.cluster import DBSCAN
 
@@ -64,6 +65,7 @@ class ParticleFilter(LocalizationModule):
         self._sigma_w: float = sigma_w
         self._sigma_z: float = sigma_z
         self._iteration: int = 0
+        self._map_path: str = map_path
 
         self._map = Map(
             map_path,
@@ -320,12 +322,13 @@ class ParticleFilter(LocalizationModule):
         for i in range(particle_count):
 
             if global_localization:
-                x = (x_max - x_min) * random.random() + x_min
-                y = (y_max - y_min) * random.random() + y_min
-                while not self._map.contains((x, y)):
-                    x = (x_max - x_min) * random.random() + x_min
-                    y = (y_max - y_min) * random.random() + y_min
-                theta = random.randint(0, 3) * np.pi / 2
+                sampler = 
+                # x = (x_max - x_min) * random.random() + x_min
+                # y = (y_max - y_min) * random.random() + y_min
+                # while not self._map.contains((x, y)):
+                #     x = (x_max - x_min) * random.random() + x_min
+                #     y = (y_max - y_min) * random.random() + y_min
+                # theta = random.randint(0, 3) * np.pi / 2
             else:
                 x = initial_pose[0] + random.gauss(0, initial_pose_sigma[0])
                 y = initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
