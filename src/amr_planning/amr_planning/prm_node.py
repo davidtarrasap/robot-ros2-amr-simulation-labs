@@ -11,6 +11,9 @@ import traceback
 
 from amr_planning.prm import PRM
 
+from shapely.geometry import Point
+from shapely.ops import nearest_points
+import numpy as np
 
 class PRMNode(LifecycleNode):
     def __init__(self):
@@ -132,41 +135,40 @@ class PRMNode(LifecycleNode):
 
         return super().on_activate(state)
 
+
+
     def _path_callback(self, pose_msg: AmrPoseStamped):
-        """Subscriber callback. Finds a path using A* and publishes the smoothed path to the goal.
-
-        Args:
-            pose_msg: Message containing the robot pose estimate.
-
-        """
+        """Subscriber callback. Encuentra la ruta al goal sin que falle el start fuera."""
         if pose_msg.localized and not self._localized:
-            start = (pose_msg.pose.position.x, pose_msg.pose.position.y)
+            sx = pose_msg.pose.position.x
+            sy = pose_msg.pose.position.y
+            start = (sx, sy)
+            goal = self._goal  
 
-            start_time = time.perf_counter()
-            path = self._planning.find_path(start, self._goal)
-            pathfinding_time = time.perf_counter() - start_time
+            m = self._planning._map 
 
-            self.get_logger().info(f"Pathfinding time: {pathfinding_time:1.3f} s")
+            if not m.contains(start):  
+                pt = Point(start)
+                p_interior = nearest_points(m._safe_map_polygon, pt)[0]
+                sx, sy = float(p_interior.x), float(p_interior.y)
+                self.get_logger().warn(
+                    f"Start original {start} fuera del área de planificación; "
+                    f"movido a punto interior { (sx, sy) }."
+                )
+                start = (sx, sy)
 
-            start_time = time.perf_counter()
-            smoothed_path = PRM.smooth_path(
+            path = self._planning.find_path(start, goal)  
+
+            smoothed = PRM.smooth_path(
                 path,
                 data_weight=self._smoothing_data_weight,
                 smooth_weight=self._smoothing_smooth_weight,
                 additional_smoothing_points=self._smoothing_additional_points,
             )
-            smoothing_time = time.perf_counter() - start_time
-
-            self.get_logger().info(f"Smoothing time: {smoothing_time:1.3f} s")
-
-            if self._enable_plot:
-                self._planning.show(
-                    path=path, smoothed_path=smoothed_path, save_figure=True
-                )
-
-            self._publish_path(smoothed_path)
+            self._publish_path(smoothed)
 
         self._localized = pose_msg.localized
+
 
     def _publish_path(self, path: list[tuple[float, float]]) -> None:
         """Publishes the robot's path to the goal in a nav_msgs.msg.Path message.

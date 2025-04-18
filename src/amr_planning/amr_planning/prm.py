@@ -5,6 +5,7 @@ import pytz
 import random
 import time
 import scipy.spatial
+from shapely.geometry import Point
 
 # This try-except enables local debugging of the PRM class
 try:
@@ -76,10 +77,10 @@ class PRM:
 
         """
         # Check if the target points are valid
-        if not self._map.contains(start):
+        if not self._map._map_polygon.contains(Point(start)):
             raise ValueError("Start location is outside the environment.")
 
-        if not self._map.contains(goal):
+        if not self._map._map_polygon.contains(Point(goal)):
             raise ValueError("Goal location is outside the environment.")
 
         ancestors: dict[tuple[float, float], tuple[float, float]] = (
