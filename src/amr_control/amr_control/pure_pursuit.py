@@ -47,12 +47,12 @@ class PurePursuit:
             beta = np.arctan2(target_point[1] - y, target_point[0] - x)
 
             # Calculate heading error (normalize between -π and π)
-            alpha = (beta - theta) % (2 * np.pi)
+            alpha = (beta - theta + np.pi) % (2 * np.pi) - np.pi
             if alpha > np.pi:
                 alpha -= 2 * np.pi
 
             # Alignment threshold
-            alignment_threshold = np.radians(5)  # 5 degrees
+            alignment_threshold = np.radians(10)  # 5 degrees
 
             if abs(alpha) < alignment_threshold:
                 # Robot is aligned with target, start normal path following
@@ -63,7 +63,7 @@ class PurePursuit:
             else:
                 # Robot is not aligned yet, rotate to align
                 v = 0.0
-                w = 0.5 * alpha  # Proportional control for alignment
+                w = np.clip(0.3 * alpha, -0.4, 0.4)  # Proportional control for alignment
                 return v, w
 
         else:
@@ -83,6 +83,13 @@ class PurePursuit:
             alpha = alpha - (2 * np.pi) if alpha > np.pi else alpha
             l = np.sqrt((x_l - x) ** 2 + (y_l - y) ** 2)
             r = l / (2 * np.sin(alpha))
+
+            # For the robot to not stay stuck turning in place
+            if abs(alpha) > np.pi / 2:
+                v = 0.05              
+                w = 0.5 * np.sign(alpha)  
+                return v, w
+
             if abs(r) > 0.15 and abs(alpha) > np.pi / 2:
                 v = 0.0
                 w = np.sign(alpha)

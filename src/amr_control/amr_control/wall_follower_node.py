@@ -36,7 +36,8 @@ class WallFollowerNode(LifecycleNode):
         # Parameters
         self.declare_parameter("dt", 0.05)
         self.declare_parameter("enable_localization", False)
-        self._has_path = False
+        #self._has_path = False
+        self._stopped = False
 
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
         """Handles a configuring transition.
@@ -76,7 +77,7 @@ class WallFollowerNode(LifecycleNode):
                         self, PoseStamped, "pose", qos_profile=10
                     )
                 )
-            self._path_sub = self.create_subscription(Path, "path", self._path_callback, 10)
+            # self._path_sub = self.create_subscription(Path, "path", self._path_callback, 10)
             ts = message_filters.ApproximateTimeSynchronizer(
                 self._subscribers, queue_size=10, slop=9
             )
@@ -127,32 +128,26 @@ class WallFollowerNode(LifecycleNode):
         """
         # Logic to stop the wall follower when a path is received and to stop the wall follower when the robot is localized.
         #self.get_logger().warn(f"[WF] localized={pose_msg.localized}, has_path={self._has_path}")
-        if pose_msg.localized and not self._has_path:
-            self.get_logger().info("WallFollower: localizado, esperando ruta...")
-            self._publish_velocity_commands(0.0, 0.0)
+        if pose_msg.localized:
+            if not self._stopped:
+                self.get_logger().warn("WallFollower: robot localizado → STOP permanente")
+                self._publish_velocity_commands(0.0, 0.0)
+                self._stopped = True
             return
 
-        # If a path is received, stop the wall follower.
-        if self._has_path:
-            #self.get_logger().warn("[WF] Ruta recibida — STOP definitivo")
-            self._publish_velocity_commands(0.0, 0.0)
-            return
-        # If the robot is not localized, compute the wall-following commands.
-        if not pose_msg.localized:
-            z_v = odom_msg.twist.twist.linear.x
-            z_w = odom_msg.twist.twist.angular.z
-            v, w = self._wall_follower.compute_commands(scan_msg, z_v, z_w)
-            self.get_logger().info(f"WF Commands: v = {v:.3f}, w = {w:+.3f}")
-            self._publish_velocity_commands(v, w)
-        else:
-            self._publish_velocity_commands(0.0, 0.0)
+        # 2) Si aún NO estamos localizados, seguimos wall‑following
+        z_v = odom_msg.twist.twist.linear.x
+        z_w = odom_msg.twist.twist.angular.z
+        v, w = self._wall_follower.compute_commands(scan_msg, z_v, z_w)
+        self.get_logger().info(f"WF Commands: v = {v:.3f}, w = {w:+.3f}")
+        self._publish_velocity_commands(v, w)
         
-    def _path_callback(self, path_msg: Path):
+    # def _path_callback(self, path_msg: Path):
 
-        if path_msg.poses:
-            self.get_logger().info("Path received: deteniendo wall_follower.")
-            self._has_path = True
-            self._publish_velocity_commands(0.0, 0.0)
+    #     if path_msg.poses:
+    #         self.get_logger().info("Path received: deteniendo wall_follower.")
+    #         self._has_path = True
+    #         self._publish_velocity_commands(0.0, 0.0)
 
     def _publish_velocity_commands(self, v: float, w: float) -> None:
         """Publishes velocity commands in a geometry_msgs.msg.TwistStamped message.
