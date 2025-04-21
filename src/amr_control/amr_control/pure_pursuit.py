@@ -135,13 +135,14 @@ class PurePursuit:
             tuple[float, float]: (x, y) coordinates of the target point [m].
 
         """
+        target_xy = self._path[-1]
         # TODO: 4.10. Complete the function body with your code (i.e., determine target_xy).
-        target_xy = min(
-            self._path[origin_idx:],
-            key=lambda p: abs(
-                np.sqrt((p[0] - origin_xy[0]) ** 2 + (p[1] - origin_xy[1]) ** 2)
-                - self._lookahead_distance
-            ),
-        )
+        for i in self.path[origin_idx:]:
+            if (
+                np.sqrt((i[0] - origin_xy[0]) ** 2 + (i[1] - origin_xy[1]) ** 2)
+                >= self._lookahead_distance
+            ):
+                target_xy = i
+                break
 
         return target_xy

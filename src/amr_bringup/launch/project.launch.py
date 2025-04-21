@@ -36,10 +36,10 @@ def generate_launch_description():
         name="localization",
         namespace="",
         output="screen",
-        arguments=["--ros-args", "--log-level", "INFO"],
+        arguments=["--ros-args", "--log-level", "WARN"],
         parameters=[
             {
-                "enable_plot": True,
+                "enable_plot": False,
                 "global_localization": True,
                 "particles": 500,
                 "sigma_v": 0.05,

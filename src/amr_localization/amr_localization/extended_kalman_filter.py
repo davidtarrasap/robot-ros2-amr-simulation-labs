@@ -62,10 +62,9 @@ class EKF(LocalizationModule):
         self._timestamp = datetime.datetime.now(
             pytz.timezone("Europe/Madrid")
         ).strftime("%Y-%m-%d_%H-%M-%S")
-        self._npoints = 24
-        self._window = 4
+        self._npoints = 16
+        self._window = 3
         self._iteration = 0
-        self._rays_difference = 4  # Number of rays between left and right rays
 
     def set_initial_pose(self, initial_pose):
         self._pose = initial_pose
@@ -132,14 +131,14 @@ class EKF(LocalizationModule):
 
     def correct(self, z):
         # Only correct every 4th iteration
-        # if self._iteration % 5 != 0:
-        #     return True, self._pose
+        if self._iteration % 2 != 0:
+            return True, self._pose
 
         # Pre-compute measured points
-        self._lidar_length = len(z)
         z_c = np.array(
             [r if not np.isnan(r) else self._sensor_range_min - 0.01 for r in z]
         )
+        self._lidar_length = len(z_c)
         angles = np.linspace(0, 2 * np.pi, self._lidar_length, endpoint=False)
         x_cart_m, y_cart_m = self.pol2cart(z_c, angles)
         points_measured = np.vstack((x_cart_m, y_cart_m)).T
@@ -402,7 +401,9 @@ class EKF(LocalizationModule):
             if not os.path.isdir(save_path):
                 os.makedirs(save_path)
 
-            file_name = str(self._iteration).zfill(4) + " " + title.lower() + ".png"
+            file_name = (
+                "k" + str(self._iteration).zfill(4) + " " + title.lower() + ".png"
+            )
             file_path = os.path.join(save_path, file_name)
             figure.savefig(file_path)
 

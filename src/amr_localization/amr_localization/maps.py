@@ -435,6 +435,16 @@ class Map:
             "Darwin": "libintersect.dylib",
             "Linux": "libintersect.so",
         }
+        # Print detected operating system
+        detected_os = platform.system()
+        print(f"Detected operating system: {detected_os}")
+
+        # Print which file will be loaded
+        library_file = library_names[detected_os]
+        print(f"Loading library file: {library_file}")
+
+        library_path = os.path.join(os.path.dirname(__file__), library_file)
+        print(f"Full library path: {library_path}")
 
         library_path = os.path.join(
             os.path.dirname(__file__), library_names[platform.system()]
