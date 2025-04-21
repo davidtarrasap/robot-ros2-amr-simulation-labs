@@ -75,6 +75,30 @@ class Map:
 
         # Performance optimizations
         self._sensor_range = sensor_range
+        self._seg_bboxes = np.array(
+            [
+                (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1), x0, y0, x1, y1)
+                for (x0, y0), (x1, y1) in self._map_segments
+            ],
+            dtype=np.float64,
+        )
+        lib = self._init_intersect()
+        self._nsegs = self._seg_bboxes.shape[0]
+
+
+        # bind the batched C routine
+        self._map_check = lib.map_check_collision
+        self._map_check.argtypes = [
+            ct.POINTER(ct.c_double),  # seg_bboxes ptr
+            ct.c_int,  # nsegs
+            ct.c_double,
+            ct.c_double,  # x0, y0
+            ct.c_double,
+            ct.c_double,  # x1, y1
+            ct.POINTER(ct.c_double),  # out_x
+            ct.POINTER(ct.c_double),  # out_y
+        ]
+        self._map_check.restype = ct.c_bool
         self._intersect = self._init_intersect() if compiled_intersect else None
         self._region_segments = self._init_regions() if use_regions else None
         self._compute_times = [0.0, 0.0, 0.0]
@@ -93,78 +117,21 @@ class Map:
         return self._map_polygon.bounds
 
     def check_collision(self, segment, compute_distance=False):
-        t0 = time.perf_counter()
-
-        # region lookup
-        try:
-            if self._region_segments is not None:
-                r, c = self._xy_to_rc(segment[0])
-                if r < 0 or c < 0:
-                    raise IndexError
-                map_segments = self._region_segments[r][c]
-            else:
-                map_segments = self._map_segments
-        except IndexError:
-            return [], float("nan")
-        t1 = time.perf_counter()
-
-        # Precompute ray bbox once
         x0, y0 = segment[0]
         x1, y1 = segment[1]
-        ray_min_x, ray_max_x = min(x0, x1), max(x0, x1)
-        ray_min_y, ray_max_y = min(y0, y1), max(y0, y1)
-
-        closest_sq = float("inf")
-        closest_pt = None
-
+        # prepare output holders
         xi = ct.c_double()
         yi = ct.c_double()
-        xp = ct.POINTER(ct.c_double)(xi)
-        yp = ct.POINTER(ct.c_double)(yi)
+        # get pointer to flat array
+        ptr = self._seg_bboxes.ctypes.data_as(ct.POINTER(ct.c_double))
 
-        for start_pt, end_pt in map_segments:
-            sx0, sy0 = start_pt
-            sx1, sy1 = end_pt
-
-            # 1) axis-aligned bbox reject
-            if sx1 < sx0:
-                sx0, sx1 = sx1, sx0
-            if sy1 < sy0:
-                sy0, sy1 = sy1, sy0
-            if sx1 < ray_min_x or sx0 > ray_max_x or sy1 < ray_min_y or sy0 > ray_max_y:
-                continue
-
-            # 2) call into C
-            if not self._intersect.segment_intersect(
-                xp, yp, x0, y0, x1, y1, sx0, sy0, sx1, sy1
-            ):
-                continue
-
-            # 3) track only the closest intersection
-            dx = xi.value - x0
-            dy = yi.value - y0
-            dist_sq = dx * dx + dy * dy
-            if dist_sq < closest_sq:
-                closest_sq = dist_sq
-                closest_pt = (xi.value, yi.value)
-        t2 = time.perf_counter()
-
-        # distance result
-        distance = math.sqrt(closest_sq) if closest_pt is not None else float("nan")
-        if not compute_distance and closest_pt is None:
-            return [], float("nan")
-
-        t3 = time.perf_counter()
-        self._compute_times[0] += t1 - t0
-        self._compute_times[1] += t2 - t1
-        self._compute_times[2] += t3 - t2
-        self.iters += 1
-        if self.iters % 100000 == 0:
-            print(
-                f"region: {self._compute_times[0]:.4f}s, loop: {self._compute_times[1]:.4f}s, distance: {self._compute_times[2]:.4f}s",
-                flush=True,
-            )
-        return (closest_pt or []), distance
+        hit = self._map_check(
+            ptr, self._nsegs, x0, y0, x1, y1, ct.byref(xi), ct.byref(yi)
+        )
+        if not hit:
+            return ([], float("nan"))
+        dist = math.hypot(xi.value - x0, yi.value - y0)
+        return (xi.value, yi.value), dist
 
     def contains(self, point: tuple[float, float]) -> bool:
         """Determines whether a point is within the map limits.
