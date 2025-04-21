@@ -8,7 +8,7 @@ import rclpy
 
 from amr_localization.localization_module import LocalizationModule
 from amr_localization.maps import Map
-from amr_localization.sampling_test import 
+from amr_localization.sampling_test import SamplingTest
 from matplotlib import pyplot as plt
 from sklearn.cluster import DBSCAN
 
@@ -74,13 +74,26 @@ class ParticleFilter(LocalizationModule):
             use_regions=False,
             safety_distance=0.08,
         )
-        self._particles = self._init_particles(
-            particle_count, global_localization, initial_pose, initial_pose_sigma
-        )
+
+        self._particle_count = particle_count
+        self._global_localization = global_localization
+        self._initial_pose = initial_pose
+        self._initial_pose_sigma = initial_pose_sigma
+
         self._figure, self._axes = plt.subplots(1, 1, figsize=(7, 7))
         self._timestamp = datetime.datetime.now(
             pytz.timezone("Europe/Madrid")
         ).strftime("%Y-%m-%d_%H-%M-%S")
+        self._particles = None
+        self.first_measurement = None
+
+    def initialize_particle_filter(self) -> None:
+        self._particles = self._init_particles(
+            self._particle_count,
+            self._global_localization,
+            self._initial_pose,
+            self._initial_pose_sigma,
+        )
 
     def compute_pose(self) -> tuple[bool, tuple[float, float, float]]:
         """Computes the pose estimate when the particles form a single DBSCAN cluster.
@@ -138,6 +151,9 @@ class ParticleFilter(LocalizationModule):
             w: Angular velocity [rad/s].
 
         """
+        if self._particles is None:
+            return
+
         self._iteration += 1
 
         # TODO: 3.5. Complete the function body with your code.
@@ -184,8 +200,13 @@ class ParticleFilter(LocalizationModule):
                 self._particles[i][1] = collision[1]
 
     def correct(self, z):
+        if self.first_measurement is None:
+            self.first_measurement = z
+            self.initialize_particle_filter()
+        
         self.resample(z)
         localized, pose = self.compute_pose()
+        
         return localized, pose
 
     def resample(self, measurements: list[float]) -> None:
@@ -230,6 +251,8 @@ class ParticleFilter(LocalizationModule):
             axes: Modified axes.
 
         """
+        if self._particles is None:
+            return axes
         if orientation:
             dx = [math.cos(particle[2]) for particle in self._particles]
             dy = [math.sin(particle[2]) for particle in self._particles]
@@ -268,6 +291,8 @@ class ParticleFilter(LocalizationModule):
             save_dir: Image save directory.
 
         """
+        if self._particles is None:
+            return
         figure = self._figure
         axes = self._axes
         axes.clear()
@@ -319,17 +344,23 @@ class ParticleFilter(LocalizationModule):
 
         # TODO: 3.4. Complete the missing function body with your code.
         x_min, y_min, x_max, y_max = self._map.bounds()
-        for i in range(particle_count):
+        if global_localization:
+            sampler = SamplingTest(
+                self._map, self._sensor_range_min, self._sensor_range_max
+            )
+            particles = sampler.test_sampling(
+                self.first_measurement, (-0.2, -0.2, 0), particle_count
+            )
 
-            if global_localization:
-                sampler = 
+        else:
+            for i in range(particle_count):
+
                 # x = (x_max - x_min) * random.random() + x_min
                 # y = (y_max - y_min) * random.random() + y_min
                 # while not self._map.contains((x, y)):
                 #     x = (x_max - x_min) * random.random() + x_min
                 #     y = (y_max - y_min) * random.random() + y_min
                 # theta = random.randint(0, 3) * np.pi / 2
-            else:
                 x = initial_pose[0] + random.gauss(0, initial_pose_sigma[0])
                 y = initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
                 while not self._map.contains((x, y)):

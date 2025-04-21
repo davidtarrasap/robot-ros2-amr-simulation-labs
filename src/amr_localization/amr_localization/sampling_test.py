@@ -1,39 +1,51 @@
 from amr_localization.maps import Map
 from amr_localization.MCSampler import MCSampler
 import numpy as np
+import rclpy.logging
+import cProfile
+import pstats
+import io
+from pstats import SortKey
 
 
 class SamplingTest:
-    def __init__(self, map_path, sensor_range_min, sensor_range_max):
+    def __init__(self, map_obj, sensor_range_min, sensor_range_max):
         self.likelihood_measurement = LikelihoodMeasurement(
-            map_path,
+            map_obj,
             sensor_range_min,
             sensor_range_max,
         )
         self._sampler = MCSampler(
             self.likelihood_measurement,
-            proposal_variance=0.1,
+            proposal_variance=1,
             warmup=50,
             spacing=10,
         )
 
     def test_sampling(self, initial_measurement, initial_pose, num_samples=1000):
         self.likelihood_measurement.set_initial_measurement(initial_measurement)
-        self._sampler.generate_samples(
+        profiler = cProfile.Profile()
+        profiler.enable()
+
+        samples = self._sampler.generate_samples(
             initial_pose,
             num_samples=num_samples,
         )
 
+        profiler.disable()
+
+        # Print results sorted by cumulative time
+        s = io.StringIO()
+        ps = pstats.Stats(profiler, stream=s).sort_stats(SortKey.CUMULATIVE)
+        ps.print_stats(20)  # Print top 20 time-consuming functions
+        print(s.getvalue())
+
+        return samples
+
 
 class LikelihoodMeasurement:
-    def __init__(self, map_path, sensor_range_min, sensor_range_max, sigma_z=0.2):
-        self._map = Map(
-            map_path,
-            self._sensor_range_max,
-            compiled_intersect=True,
-            use_regions=False,
-            safety_distance=0.08,
-        )
+    def __init__(self, map_obj, sensor_range_min, sensor_range_max, sigma_z=0.2):
+        self._map = map_obj
         self._sensor_range_min = sensor_range_min
         self._sensor_range_max = sensor_range_max
         self._sigma_z = sigma_z
@@ -113,7 +125,7 @@ class LikelihoodMeasurement:
             float: Probability.
 
         """
-        probability = 0.0
+        # probability = 0.0
 
         # TODO: 3.8. Complete the missing function body with your code.
         # measurements = [

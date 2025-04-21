@@ -177,6 +177,9 @@ class Map:
             bool: True if the point is inside the map; False otherwise.
 
         """
+        x_min, y_min, x_max, y_max = self._map_polygon.bounds
+        if not (x_min < point[0] < x_max and y_min < point[1] < y_max):
+            return False
         pt = Point(point[0], point[1])
 
         return self._safe_map_polygon.contains(pt)
