@@ -203,10 +203,10 @@ class ParticleFilter(LocalizationModule):
         if self.first_measurement is None:
             self.first_measurement = z
             self.initialize_particle_filter()
-        
+
         self.resample(z)
         localized, pose = self.compute_pose()
-        
+
         return localized, pose
 
     def resample(self, measurements: list[float]) -> None:
