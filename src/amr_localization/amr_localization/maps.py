@@ -14,10 +14,51 @@ from shapely.geometry.polygon import Polygon, LineString
 class Map:
     """Class to perform operations on metric maps."""
 
+    _instance = None
+    _initialized = False
+
+    @classmethod
+    def get_instance(
+        cls,
+        json_file=None,
+        sensor_range=None,
+        sensor_range_min=0.0,
+        safety_distance=0.0,
+        use_regions=True,
+        compiled_intersect=True,
+    ):
+        """Get or create the Map singleton instance.
+
+        Args:
+            json_file: Path to map file, required on first call
+            sensor_range: Sensor range in meters, required on first call
+            safety_distance: Buffer distance for obstacles
+            use_regions: Whether to use region optimization
+            compiled_intersect: Whether to use compiled intersection code
+
+        Returns:
+            The singleton Map instance
+        """
+        if cls._instance is None:
+            if json_file is None or sensor_range is None:
+                raise ValueError(
+                    "First Map instantiation requires json_file and sensor_range"
+                )
+            cls._instance = cls(
+                json_file,
+                sensor_range,
+                sensor_range_min,
+                safety_distance,
+                use_regions,
+                compiled_intersect,
+            )
+        return cls._instance
+
     def __init__(
         self,
         json_file: str,
         sensor_range: float,
+        sensor_range_min: float = 0.0,
         safety_distance: float = 0.0,
         use_regions: bool = True,
         compiled_intersect: bool = True,
@@ -32,6 +73,9 @@ class Map:
             compiled_intersect: Use compiled intersect library for increased performance.
 
         """
+        # Skip initialization if already done
+        if Map._initialized:
+            return
         # Load map from JSON file
         with open(json_file, "r") as read_file:
             data = json.load(read_file)
@@ -41,6 +85,7 @@ class Map:
 
         # Create a polygon map
         self._map_polygon = Polygon(boundary, holes=holes)
+        self._sensor_range_min = sensor_range_min
 
         # Create a safe map by enlarging obstacles
         self._safe_map_polygon = self._map_polygon.buffer(
@@ -85,7 +130,6 @@ class Map:
         lib = self._init_intersect()
         self._nsegs = self._seg_bboxes.shape[0]
 
-
         # bind the batched C routine
         self._map_check = lib.map_check_collision
         self._map_check.argtypes = [
@@ -103,6 +147,7 @@ class Map:
         self._region_segments = self._init_regions() if use_regions else None
         self._compute_times = [0.0, 0.0, 0.0]
         self.iters = 0
+        Map._initialized = True
 
     def bounds(self) -> tuple[float, float, float, float]:
         """Coordinates of a bounding box that contains the map.
@@ -495,6 +540,67 @@ class Map:
             corners.extend(interior_corners)
 
         return corners
+
+    def sense(self, particle: tuple[float, float, float], n_rays=8) -> list[float]:
+        """Obtains the predicted measurement of every LiDAR ray given the robot's pose.
+
+        Args:
+            particle: Particle pose (x, y, theta) [m, m, rad].
+
+        Returns: List of predicted measurements; nan if a sensor is out of range.
+
+        """
+        z_hat: list[float] = []
+        lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
+        z_hat = [
+            self.check_collision(lidar_ray, compute_distance=True)[1]
+            for lidar_ray in lidar_rays
+        ]
+        z_hat = [(self._sensor_range_min - 0.01 if np.isnan(i) else i) for i in z_hat]
+        return z_hat
+
+    def _lidar_rays(
+        self,
+        pose: tuple[float, float, float],
+        indices: tuple[float],
+        degree_increment: float = 1.5,
+    ) -> list[list[tuple[float, float]]]:
+        """Determines the simulated LiDAR ray segments for a given robot pose.
+
+        Args:
+            pose: Robot pose (x, y, theta) in [m] and [rad].
+            indices: Rays of interest in counterclockwise order (0 for to the forward-facing ray).
+            degree_increment: Angle difference of the sensor between contiguous rays [degrees].
+
+        Returns: Ray segments. Format:
+                 [[(x0_start, y0_start), (x0_end, y0_end)],
+                  [(x1_start, y1_start), (x1_end, y1_end)],
+                  ...]
+
+        """
+        x, y, theta = pose
+        # use math for scalars (faster than np.cos/sin on scalars)
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        # sensor offset in robot frame
+        x_start = x - 0.035 * cos_t
+        y_start = y - 0.035 * sin_t
+
+        # convert degree increment to radians once
+        rad_inc = degree_increment * (math.pi / 180.0)
+        rng = self._sensor_range
+
+        # build rays with a list‑comp
+        return [
+            [
+                (x_start, y_start),
+                (
+                    x_start + rng * math.cos(theta + idx * rad_inc),
+                    y_start + rng * math.sin(theta + idx * rad_inc),
+                ),
+            ]
+            for idx in indices
+        ]
 
 
 if __name__ == "__main__":

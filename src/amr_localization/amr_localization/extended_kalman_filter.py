@@ -48,9 +48,10 @@ class EKF(LocalizationModule):
         )
         self._earlier_timestamp = None
         self._corner_finder = CornerFinder()
-        self._map = Map(
+        self._map = Map.get_instance(
             map_path,
             self._sensor_range_max,
+            self._sensor_range_min,
             compiled_intersect=True,
             use_regions=False,
             safety_distance=0.08,
@@ -144,7 +145,7 @@ class EKF(LocalizationModule):
         self.markers = []
 
         # Predict measurement from current state
-        pred = np.array(self._sense(self._pose))
+        pred = np.array(self._map.sense(self._pose, 240))
         x_cart_s, y_cart_s = self.pol2cart(pred, angles)
         points_simulated = np.vstack((x_cart_s, y_cart_s)).T
 
@@ -260,60 +261,60 @@ class EKF(LocalizationModule):
         plt.ylim(-2, 2)
         plt.pause(0.0001)
 
-    def _sense(self, particle: tuple[float, float, float]) -> list[float]:
-        """Obtains the predicted measurement of every LiDAR ray given the robot's pose.
+    # def _sense(self, particle: tuple[float, float, float]) -> list[float]:
+    #     """Obtains the predicted measurement of every LiDAR ray given the robot's pose.
 
-        Args:
-            particle: Particle pose (x, y, theta) [m, m, rad].
+    #     Args:
+    #         particle: Particle pose (x, y, theta) [m, m, rad].
 
-        Returns: List of predicted measurements; nan if a sensor is out of range.
+    #     Returns: List of predicted measurements; nan if a sensor is out of range.
 
-        """
-        z_hat: list[float] = []
-        n_rays: int = 240
-        lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
-        z_hat = [
-            self._map.check_collision(lidar_ray, compute_distance=True)[1]
-            for lidar_ray in lidar_rays
-        ]
-        z_hat = [(self._sensor_range_min - 0.01 if np.isnan(i) else i) for i in z_hat]
-        # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
-        return z_hat
+    #     """
+    #     z_hat: list[float] = []
+    #     n_rays: int = 240
+    #     lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
+    #     z_hat = [
+    #         self._map.check_collision(lidar_ray, compute_distance=True)[1]
+    #         for lidar_ray in lidar_rays
+    #     ]
+    #     z_hat = [(self._sensor_range_min - 0.01 if np.isnan(i) else i) for i in z_hat]
+    #     # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
+    #     return z_hat
 
-    def _lidar_rays(
-        self,
-        pose: tuple[float, float, float],
-        indices: tuple[float],
-        degree_increment: float = 1.5,
-    ) -> list[list[tuple[float, float]]]:
-        """Determines the simulated LiDAR ray segments for a given robot pose.
+    # def _lidar_rays(
+    #     self,
+    #     pose: tuple[float, float, float],
+    #     indices: tuple[float],
+    #     degree_increment: float = 1.5,
+    # ) -> list[list[tuple[float, float]]]:
+    #     """Determines the simulated LiDAR ray segments for a given robot pose.
 
-        Args:
-            pose: Robot pose (x, y, theta) in [m] and [rad].
-            indices: Rays of interest in counterclockwise order (0 for to the forward-facing ray).
-            degree_increment: Angle difference of the sensor between contiguous rays [degrees].
+    #     Args:
+    #         pose: Robot pose (x, y, theta) in [m] and [rad].
+    #         indices: Rays of interest in counterclockwise order (0 for to the forward-facing ray).
+    #         degree_increment: Angle difference of the sensor between contiguous rays [degrees].
 
-        Returns: Ray segments. Format:
-                 [[(x0_start, y0_start), (x0_end, y0_end)],
-                  [(x1_start, y1_start), (x1_end, y1_end)],
-                  ...]
+    #     Returns: Ray segments. Format:
+    #              [[(x0_start, y0_start), (x0_end, y0_end)],
+    #               [(x1_start, y1_start), (x1_end, y1_end)],
+    #               ...]
 
-        """
-        x, y, theta = pose
+    #     """
+    #     x, y, theta = pose
 
-        # Convert the sensor origin to world coordinates
-        x_start = x - 0.035 * np.cos(theta)
-        y_start = y - 0.035 * np.sin(theta)
+    #     # Convert the sensor origin to world coordinates
+    #     x_start = x - 0.035 * np.cos(theta)
+    #     y_start = y - 0.035 * np.sin(theta)
 
-        rays = []
+    #     rays = []
 
-        for index in indices:
-            ray_angle = np.radians(degree_increment * index)
-            x_end = x_start + self._sensor_range_max * np.cos(theta + ray_angle)
-            y_end = y_start + self._sensor_range_max * np.sin(theta + ray_angle)
-            rays.append([(x_start, y_start), (x_end, y_end)])
+    #     for index in indices:
+    #         ray_angle = np.radians(degree_increment * index)
+    #         x_end = x_start + self._sensor_range_max * np.cos(theta + ray_angle)
+    #         y_end = y_start + self._sensor_range_max * np.sin(theta + ray_angle)
+    #         rays.append([(x_start, y_start), (x_end, y_end)])
 
-        return rays
+    #     return rays
 
     def _fit_line(self, points):
         if not self._check_collinearity(points):
