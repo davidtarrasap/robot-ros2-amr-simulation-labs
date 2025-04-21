@@ -62,7 +62,7 @@ class EKF(LocalizationModule):
         self._timestamp = datetime.datetime.now(
             pytz.timezone("Europe/Madrid")
         ).strftime("%Y-%m-%d_%H-%M-%S")
-        self._npoints = 8
+        self._npoints = 24
         self._window = 4
         self._iteration = 0
         self._rays_difference = 4  # Number of rays between left and right rays
@@ -118,9 +118,9 @@ class EKF(LocalizationModule):
 
         R = np.array(
             [
-                [(self.sigma_v * 2) ** 2 * v_factor, 0, 0],
-                [0, (self.sigma_v * 2) ** 2 * v_factor, 0],
-                [0, 0, (self.sigma_w * 2) ** 2 * w_factor],
+                [(self.sigma_v) ** 2 * v_factor, 0, 0],
+                [0, (self.sigma_v) ** 2 * v_factor, 0],
+                [0, 0, (self.sigma_w) ** 2 * w_factor],
             ]
         )
 
@@ -131,173 +131,113 @@ class EKF(LocalizationModule):
         self._pose = (x_new, y_new, theta_new)
 
     def correct(self, z):
-        if self._iteration % 4 == 0:
-            # Implement the correction step of the EKF
-            self._lidar_length = len(z)
-            x, y, theta = self._pose
+        # Only correct every 4th iteration
+        # if self._iteration % 5 != 0:
+        #     return True, self._pose
 
-            z_c = np.array(
-                [r if not np.isnan(r) else self._sensor_range_min - 0.01 for r in z]
-            )
-            angles = np.linspace(0, 2 * np.pi, self._lidar_length, endpoint=False)
-            x_cart, y_cart = self.pol2cart(z_c, angles)
-            points = np.array([x_cart, y_cart]).T
+        # Pre-compute measured points
+        self._lidar_length = len(z)
+        z_c = np.array(
+            [r if not np.isnan(r) else self._sensor_range_min - 0.01 for r in z]
+        )
+        angles = np.linspace(0, 2 * np.pi, self._lidar_length, endpoint=False)
+        x_cart_m, y_cart_m = self.pol2cart(z_c, angles)
+        points_measured = np.vstack((x_cart_m, y_cart_m)).T
 
-            # Create the angles matching _sense exactly
+        self.markers = []
 
-            predicted_ranges = np.array(self._sense(self._pose))
-            x_p_cart, y_p_cart = self.pol2cart(predicted_ranges, angles)
-            points_measured = np.array([x_cart, y_cart]).T
-            points_simulated = np.array([x_p_cart, y_p_cart]).T
+        # Predict measurement from current state
+        pred = np.array(self._sense(self._pose))
+        x_cart_s, y_cart_s = self.pol2cart(pred, angles)
+        points_simulated = np.vstack((x_cart_s, y_cart_s)).T
 
-            markers = []
-            self.fitted_lines = []  # Store fitted lines for plotting
-            self.selected_points = []
-            _pose_updates = []
-            _pose_sigma_updates = []
-            counter = 0
+        # Process features
+        feature_count = 0
+        for i in range(
+            0, self._lidar_length, max(1, self._lidar_length // self._npoints)
+        ):
+            # pred = np.array(self._sense(self._pose))
+            # x_cart_s, y_cart_s = self.pol2cart(pred, angles)
+            # points_simulated = np.vstack((x_cart_s, y_cart_s)).T
+            # Pick a small window around ray i
+            idxs = [
+                (i + j) % self._lidar_length
+                for j in range(-self._window, self._window + 1)
+            ]
+            pts_meas = points_measured[idxs]
+            pts_sim = points_simulated[idxs]
 
-            for i in range(
-                0, len(points_measured), len(points_measured) // self._npoints
+            # Fit lines
+            pm = self._fit_line(pts_meas)
+            ps = self._fit_line(pts_sim)
+            if pm is None or ps is None:
+                continue
+
+            # Get marker points and polar coords
+            m_meas = self.closest_point_from_line((0, 0), pm)
+            m_sim = self.closest_point_from_line((0, 0), ps)
+
+            # Simple association test
+            if (
+                np.sqrt((m_meas[0] - m_sim[0]) ** 2 + (m_meas[1] - m_sim[1]) ** 2)
+                > 0.15
             ):
-                selected_points_measured = []
-                selected_points_simulated = []
-                for j in range(-self._window, self._window + 1):
-                    selected_points_measured.append(
-                        points_measured[(i + j) % self._lidar_length]
-                    )
-                    selected_points_simulated.append(
-                        points_simulated[(i + j) % self._lidar_length]
-                    )
-                line_params_measured = self._fit_line(
-                    np.array(selected_points_measured)
-                )
-                # rclpy.logging.get_logger("Lidar").warn(
-                #     f"Considered points: {points_measured[i - 1]}, {points_measured[i]}, {points_measured[(i + 1)]}"
-                # )
-                line_params_simulated = self._fit_line(
-                    np.array(selected_points_simulated)
-                )
-                for m, s in zip(selected_points_measured, selected_points_simulated):
-                    self.selected_points.append(m)
-                    self.selected_points.append(s)
+                continue
 
-                # rclpy.logging.get_logger("Lidar").warn(
-                #     f"Parameters: {line_params_measured}, {line_params_simulated}"
-                # )
-                self.fitted_lines.append(line_params_measured)
-                self.fitted_lines.append(line_params_simulated)
-                if line_params_measured is None or line_params_simulated is None:
-                    continue
-                # Calculate the distance from the point to the line
-                marker_measured = self.closest_point_from_line(
-                    (0, 0), line_params_measured
-                )
-                marker_simulated = self.closest_point_from_line(
-                    (0, 0), line_params_simulated
-                )
-                markers.append(marker_measured)
-                markers.append(marker_simulated)
+            self.markers.append(m_meas)
+            self.markers.append(m_sim)
 
-                r, theta = self.cart2polar(marker_measured[0], marker_measured[1])
-                r_hat, theta_hat = self.cart2polar(
-                    marker_simulated[0],
-                    marker_simulated[1],
-                )
-                if r_hat < 1e-2 or r_hat > 0.5:
-                    continue
+            r_meas, th_meas = self.cart2polar(*m_meas)
+            r_hat, th_hat = self.cart2polar(*m_sim)
 
-                # H = np.array(
-                #     [
-                #         [
-                #             0,
-                #             0,
-                #             0,
-                #         ],
-                #         [
-                #             0,
-                #             0,
-                #             -1,
-                #         ],
-                #     ]
-                # )
-                x_m, y_m = marker_simulated
+            if not (0.1 < r_hat < 1):
+                continue
 
-                # Partial derivatives for range measurement
-                dr_dx = -x_m / r_hat
-                dr_dy = -y_m / r_hat
-                dr_dtheta = 0  # Range doesn't directly depend on robot orientation
+            # Build Jacobian H
+            x_m, y_m = m_sim
+            theta = self._pose[2]
+            cos_t = np.cos(theta)
+            sin_t = np.sin(theta)
 
-                # Partial derivatives for bearing measurement
-                dtheta_dx = y_m / (r_hat**2)
-                dtheta_dy = -x_m / (r_hat**2)
-                dtheta_dtheta = (
-                    -1
-                )  # Changes in robot orientation directly affect bearing
+            # correct Jacobian of polar‐measurement wrt (x,y,θ)
+            dr_dx = (-x_m * cos_t + y_m * sin_t) / r_hat
+            dr_dy = -(x_m * sin_t + y_m * cos_t) / r_hat
+            dr_dth = 0
+            dth_dx = -(x_m * sin_t + y_m * cos_t) / (r_hat**2)
+            dth_dy = (x_m * cos_t - y_m * sin_t) / (r_hat**2)
+            dth_dth = -1
 
-                H = np.array(
-                    [[dr_dx, dr_dy, dr_dtheta], [dtheta_dx, dtheta_dy, dtheta_dtheta]]
-                )
-                Q = np.array(
-                    [
-                        [(self.sigma_z) ** 2, 0],
-                        [0, (self.sigma_z) ** 2],
-                    ]
-                )
-                S = H @ self._pose_sigma @ H.T + Q
+            H = np.array([[dr_dx, dr_dy, dr_dth], [dth_dx, dth_dy, dth_dth]])
 
-                K = self._pose_sigma @ H.T @ np.linalg.inv(S)
-                # rclpy.logging.get_logger("Lidar").warn(f"{self._pose}")
-                innovation = np.array([r - r_hat, self.wrap2pi(theta - theta_hat)])
-                I = np.eye(3)
+            # Innovation
+            innov = np.array([r_meas - r_hat, self.wrap2pi(th_meas - th_hat)])
+            Q = np.eye(len(innov)) * ((self.sigma_z) ** 2)
+            # Calculate Kalman gain
+            P = self._pose_sigma
+            S = H @ P @ H.T + Q
+            K = P @ H.T @ np.linalg.inv(S)
+            # Update state (single update using all features)
+            x_arr = np.array(self._pose)
+            change = K @ innov
+            x_arr += change
+            x_arr[2] = self.wrap2pi(x_arr[2])
+            self._pose = tuple(x_arr)
 
-                # 1) update state immediately
-                pose_arr = np.array(self._pose)
-                pose_arr += K @ innovation
-                self._pose = tuple(pose_arr)
+            # Update covariance (Joseph form)
+            I3 = np.eye(3)
+            self._pose_sigma = (I3 - K @ H) @ P @ (I3 - K @ H).T + K @ Q @ K.T
 
-                # 2) update covariance with Joseph form for stability
-                self._pose_sigma = (I - K @ H) @ self._pose_sigma @ (
-                    I - K @ H
-                ).T + K @ Q @ K.T
-                # _pose_updates.append(K @ innovation)
-                # # _pose_sigma_updates.append(np.eye(3) - K @ H)
-                # _pose_sigma_updates.append(np.eye(3) - K @ H)
+            # Ensure positive definiteness
+            self._pose_sigma = (self._pose_sigma + self._pose_sigma.T) / 2
+            # points_simulated = self.inverse_translate(points_simulated, *tuple(change))
+            feature_count += 1
+            if feature_count >= self._npoints:
+                break
 
-                # Normalize angular component to prevent jumps across -π/π boundary
+        # Visualization
+        # if self.markers:
+        #     self._plot_markers(self.markers, points_measured)
 
-                # rclpy.logging.get_logger("Lidar").warn(f"Updated: {self._pose}")
-                # self._pose_sigma = (np.eye(3) - K @ H) @ self._pose_sigma
-                counter += 1
-                # if counter > 4:
-                #     break
-                # self._pose_sigma = (
-                #     self._pose_sigma + self._pose_sigma.T
-                # ) / 2  # Ensure symmetry
-            # pose_array = np.array(self._pose)
-            # self._pose = tuple(pose_array + np.sum(_pose_updates, axis=0))
-            # combined_K = np.zeros((3, 3))
-            # for i in _pose_sigma_updates:
-            #     combined_K += i
-
-            # # Joseph form update
-            # I_minus_KH = np.eye(3) - combined_K
-            # self._pose_sigma = I_minus_KH @ self._pose_sigma @ I_minus_KH.T
-            # combined_update = np.eye(3)
-            # for update in _pose_sigma_updates:
-            #     combined_update = update @ combined_update
-            # self._pose_sigma = combined_update @ self._pose_sigma
-
-            # self._pose_sigma = (self._pose_sigma + self._pose_sigma.T) / 2
-
-            # pose_array = np.array(self._pose)
-            # rclpy.logging.get_logger("Lidar").warn(f"{np.median(_pose_changes, axis=0)}")
-            # self._pose = tuple(pose_array + np.mean(_pose_changes, axis=0))
-            # self._pose_sigma = (
-            #     np.eye(3) - np.median(_pose_sigma_changes, axis=0)
-            # ) @ self._pose_sigma
-            # if markers != []:
-            #     self._plot_markers(markers, points)
         return True, self._pose
 
     def _plot_markers(self, markers, scan):
@@ -306,18 +246,18 @@ class EKF(LocalizationModule):
         plt.plot(*zip(*scan), "bo", markersize=2, label="Scan")
         plt.plot(*zip(*markers[::2]), "go", label="markers meas")
         plt.plot(*zip(*markers[1::2]), "ro", label="markers pred")
-        plt.plot(*zip(*self.selected_points[::2]), "yo", label="selected points meas")
-        plt.plot(*zip(*self.selected_points[1::2]), "co", label="selected points pred")
+        # plt.plot(*zip(*self.selected_points[::2]), "yo", label="selected points meas")
+        # plt.plot(*zip(*self.selected_points[1::2]), "co", label="selected points pred")
         # Add this to visualize the full fitted lines
-        for i in range(0, len(markers), 2):
-            # Plot extended line through the marker point
+        # for i in range(0, len(markers), 2):
+        #     # Plot extended line through the marker point
 
-            if i < len(self.fitted_lines):
-                if self.fitted_lines[i] is not None:
-                    m, b = self.fitted_lines[i]
-                    x_vals = np.array([-2, 2])  # Range for x values
-                    y_vals = m * x_vals + b  # Calculate corresponding y values
-                    plt.plot(x_vals, y_vals, "g--", alpha=0.5)  # Plot line
+        #     if i < len(self.fitted_lines):
+        #         if self.fitted_lines[i] is not None:
+        #             m, b = self.fitted_lines[i]
+        #             x_vals = np.array([-2, 2])  # Range for x values
+        #             y_vals = m * x_vals + b  # Calculate corresponding y values
+        #             plt.plot(x_vals, y_vals, "g--", alpha=0.5)  # Plot line
         plt.axis("equal")
         plt.xlim(-2, 2)
         plt.ylim(-2, 2)
@@ -536,12 +476,25 @@ class EKF(LocalizationModule):
         if len(points) == 0:
             return []
         x, y, theta = self._pose
+        return self.translate(points, x, y, theta)
+
+    @staticmethod
+    def translate(points, x, y, theta):
         return np.array([x, y]) + points @ np.array(
             [
                 [np.cos(theta), -np.sin(theta)],
                 [np.sin(theta), np.cos(theta)],
             ]
         )
+
+    @staticmethod
+    def inverse_translate(points, x, y, theta):
+        # First apply inverse rotation
+        rotated = points @ np.array(
+            [[np.cos(theta), np.sin(theta)], [-np.sin(theta), np.cos(theta)]]
+        )
+        # Then apply inverse translation
+        return rotated - np.array([x, y])
 
     @staticmethod
     def cart2polar(x, y, offset=(0, 0)):

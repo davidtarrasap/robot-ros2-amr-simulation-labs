@@ -6,7 +6,9 @@ import math
 
 def generate_launch_description():
     world = "project"
-    start = (0.2, -0.6, math.radians(0))
+    # start = (0.2, -0.6, math.radians(0))
+    start = (0.6, -1.0, math.radians(180))
+    # start = (-0.2, -1.0, math.radians(180))
     goal = (-0.6, 1.0)
 
     particles = 100
@@ -47,7 +49,7 @@ def generate_launch_description():
         arguments=["--ros-args", "--log-level", "WARN"],
         parameters=[
             {
-                "enable_plot": True,
+                "enable_plot": False,
                 "global_localization": global_localization,
                 "initial_pose": start,
                 "initial_pose_sigma": start_sigma,
