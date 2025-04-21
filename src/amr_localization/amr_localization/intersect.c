@@ -14,6 +14,7 @@
 
 #include "intersect.h"
 #include <math.h>
+#include <float.h>
 
 // ----------------------------------------------------------------------------
 // ----------------------- PRIVATE FUNCTION PROTOTYPES ------------------------
@@ -199,4 +200,40 @@ void intersect(
 
 double round6(double x) {
     return (int)(x * 1e6 + 0.5) / 1e-6; 
+}
+
+bool map_check_collision(
+    const double *seg_bboxes, int nsegs,
+    double x0, double y0, double x1, double y1,
+    double *out_x, double *out_y
+) {
+    double ray_min_x = fmin(x0,x1), ray_max_x = fmax(x0,x1);
+    double ray_min_y = fmin(y0,y1), ray_max_y = fmax(y0,y1);
+
+    double best_sq = DBL_MAX;
+    double xi, yi;
+    for (int i = 0; i < nsegs; ++i) {
+        const double *r = seg_bboxes + 8*i;
+        double minx = r[0], miny = r[1], maxx = r[2], maxy = r[3];
+        double sx0 = r[4], sy0 = r[5], sx1 = r[6], sy1 = r[7];
+
+        // cheap AABB rejection
+        if (maxx < ray_min_x || minx > ray_max_x ||
+            maxy < ray_min_y || miny > ray_max_y)
+            continue;
+
+        // precise
+        if (!segment_intersect(&xi, &yi, x0,y0,x1,y1, sx0,sy0,sx1,sy1))
+            continue;
+
+        // track closest
+        double dx = xi - x0, dy = yi - y0;
+        double sq = dx*dx + dy*dy;
+        if (sq < best_sq) {
+            best_sq = sq;
+            *out_x = xi;
+            *out_y = yi;
+        }
+    }
+    return best_sq < DBL_MAX;
 }

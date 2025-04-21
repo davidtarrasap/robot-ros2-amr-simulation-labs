@@ -8,6 +8,7 @@ import rclpy
 
 from amr_localization.localization_module import LocalizationModule
 from amr_localization.maps import Map
+from amr_localization.sampling_test import SamplingTest
 from matplotlib import pyplot as plt
 from sklearn.cluster import DBSCAN
 
@@ -64,21 +65,36 @@ class ParticleFilter(LocalizationModule):
         self._sigma_w: float = sigma_w
         self._sigma_z: float = sigma_z
         self._iteration: int = 0
+        self._map_path: str = map_path
 
-        self._map = Map(
+        self._map = Map.get_instance(
             map_path,
             sensor_range_max,
+            sensor_range_min,
             compiled_intersect=True,
             use_regions=False,
             safety_distance=0.08,
         )
-        self._particles = self._init_particles(
-            particle_count, global_localization, initial_pose, initial_pose_sigma
-        )
+
+        self._particle_count = particle_count
+        self._global_localization = global_localization
+        self._initial_pose = initial_pose
+        self._initial_pose_sigma = initial_pose_sigma
+
         self._figure, self._axes = plt.subplots(1, 1, figsize=(7, 7))
         self._timestamp = datetime.datetime.now(
             pytz.timezone("Europe/Madrid")
         ).strftime("%Y-%m-%d_%H-%M-%S")
+        self._particles = None
+        self.first_measurement = None
+
+    def initialize_particle_filter(self) -> None:
+        self._particles = self._init_particles(
+            self._particle_count,
+            self._global_localization,
+            self._initial_pose,
+            self._initial_pose_sigma,
+        )
 
     def compute_pose(self) -> tuple[bool, tuple[float, float, float]]:
         """Computes the pose estimate when the particles form a single DBSCAN cluster.
@@ -136,6 +152,9 @@ class ParticleFilter(LocalizationModule):
             w: Angular velocity [rad/s].
 
         """
+        if self._particles is None:
+            return
+
         self._iteration += 1
 
         # TODO: 3.5. Complete the function body with your code.
@@ -182,8 +201,13 @@ class ParticleFilter(LocalizationModule):
                 self._particles[i][1] = collision[1]
 
     def correct(self, z):
+        if self.first_measurement is None:
+            self.first_measurement = z
+            self.initialize_particle_filter()
+
         self.resample(z)
         localized, pose = self.compute_pose()
+
         return localized, pose
 
     def resample(self, measurements: list[float]) -> None:
@@ -228,6 +252,8 @@ class ParticleFilter(LocalizationModule):
             axes: Modified axes.
 
         """
+        if self._particles is None:
+            return axes
         if orientation:
             dx = [math.cos(particle[2]) for particle in self._particles]
             dy = [math.sin(particle[2]) for particle in self._particles]
@@ -266,6 +292,8 @@ class ParticleFilter(LocalizationModule):
             save_dir: Image save directory.
 
         """
+        if self._particles is None:
+            return
         figure = self._figure
         axes = self._axes
         axes.clear()
@@ -317,16 +345,30 @@ class ParticleFilter(LocalizationModule):
 
         # TODO: 3.4. Complete the missing function body with your code.
         x_min, y_min, x_max, y_max = self._map.bounds()
-        for i in range(particle_count):
+        if global_localization:
+            sampler = SamplingTest(
+                self._map, self._sensor_range_min, self._sensor_range_max
+            )
+            import time
 
-            if global_localization:
-                x = (x_max - x_min) * random.random() + x_min
-                y = (y_max - y_min) * random.random() + y_min
-                while not self._map.contains((x, y)):
-                    x = (x_max - x_min) * random.random() + x_min
-                    y = (y_max - y_min) * random.random() + y_min
-                theta = random.randint(0, 3) * np.pi / 2
-            else:
+            t0 = time.time()
+            particles = sampler.test_sampling(
+                self.first_measurement, (-0.2, -0.2, 0), particle_count
+            )
+            t1 = time.time()
+            rclpy.logging.get_logger("Sampling").warn(
+                f"Sampling time: {t1 - t0} seconds, particles: {len(particles)}"
+            )
+
+        else:
+            for i in range(particle_count):
+
+                # x = (x_max - x_min) * random.random() + x_min
+                # y = (y_max - y_min) * random.random() + y_min
+                # while not self._map.contains((x, y)):
+                #     x = (x_max - x_min) * random.random() + x_min
+                #     y = (y_max - y_min) * random.random() + y_min
+                # theta = random.randint(0, 3) * np.pi / 2
                 x = initial_pose[0] + random.gauss(0, initial_pose_sigma[0])
                 y = initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
                 while not self._map.contains((x, y)):
@@ -339,33 +381,33 @@ class ParticleFilter(LocalizationModule):
 
         return particles
 
-    def _sense(self, particle: tuple[float, float, float]) -> list[float]:
-        """Obtains the predicted measurement of every LiDAR ray given the robot's pose.
+    # def _sense(self, particle: tuple[float, float, float]) -> list[float]:
+    #     """Obtains the predicted measurement of every LiDAR ray given the robot's pose.
 
-        Args:
-            particle: Particle pose (x, y, theta) [m, m, rad].
+    #     Args:
+    #         particle: Particle pose (x, y, theta) [m, m, rad].
 
-        Returns: List of predicted measurements; nan if a sensor is out of range.
+    #     Returns: List of predicted measurements; nan if a sensor is out of range.
 
-        """
-        z_hat: list[float] = []
-        n_rays: int = 8
-        # TODO: 3.6. Complete the missing function body with your code.
-        lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
-        z_hat = [
-            self._map.check_collision(lidar_ray, compute_distance=True)[1]
-            for lidar_ray in lidar_rays
-        ]
-        z_hat = [
-            (
-                self._sensor_range_min - 0.01
-                if np.isnan(i) or i < self._sensor_range_min
-                else i
-            )
-            for i in z_hat
-        ]
-        # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
-        return z_hat
+    #     """
+    #     z_hat: list[float] = []
+    #     n_rays: int = 8
+    #     # TODO: 3.6. Complete the missing function body with your code.
+    #     lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
+    #     z_hat = [
+    #         self._map.check_collision(lidar_ray, compute_distance=True)[1]
+    #         for lidar_ray in lidar_rays
+    #     ]
+    #     z_hat = [
+    #         (
+    #             self._sensor_range_min - 0.01
+    #             if np.isnan(i) or i < self._sensor_range_min
+    #             else i
+    #         )
+    #         for i in z_hat
+    #     ]
+    #     # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
+    #     return z_hat
 
     @staticmethod
     def _gaussian(mu: float, sigma: float, x: float) -> float:
@@ -383,40 +425,40 @@ class ParticleFilter(LocalizationModule):
         # TODO: 3.7. Complete the function body (i.e., replace the code below).
         return np.exp(-0.5 * ((x - mu) / sigma) ** 2) / (sigma * np.sqrt(2 * np.pi))
 
-    def _lidar_rays(
-        self,
-        pose: tuple[float, float, float],
-        indices: tuple[float],
-        degree_increment: float = 1.5,
-    ) -> list[list[tuple[float, float]]]:
-        """Determines the simulated LiDAR ray segments for a given robot pose.
+    # def _lidar_rays(
+    #     self,
+    #     pose: tuple[float, float, float],
+    #     indices: tuple[float],
+    #     degree_increment: float = 1.5,
+    # ) -> list[list[tuple[float, float]]]:
+    #     """Determines the simulated LiDAR ray segments for a given robot pose.
 
-        Args:
-            pose: Robot pose (x, y, theta) in [m] and [rad].
-            indices: Rays of interest in counterclockwise order (0 for to the forward-facing ray).
-            degree_increment: Angle difference of the sensor between contiguous rays [degrees].
+    #     Args:
+    #         pose: Robot pose (x, y, theta) in [m] and [rad].
+    #         indices: Rays of interest in counterclockwise order (0 for to the forward-facing ray).
+    #         degree_increment: Angle difference of the sensor between contiguous rays [degrees].
 
-        Returns: Ray segments. Format:
-                 [[(x0_start, y0_start), (x0_end, y0_end)],
-                  [(x1_start, y1_start), (x1_end, y1_end)],
-                  ...]
+    #     Returns: Ray segments. Format:
+    #              [[(x0_start, y0_start), (x0_end, y0_end)],
+    #               [(x1_start, y1_start), (x1_end, y1_end)],
+    #               ...]
 
-        """
-        x, y, theta = pose
+    #     """
+    #     x, y, theta = pose
 
-        # Convert the sensor origin to world coordinates
-        x_start = x - 0.035 * math.cos(theta)
-        y_start = y - 0.035 * math.sin(theta)
+    #     # Convert the sensor origin to world coordinates
+    #     x_start = x - 0.035 * math.cos(theta)
+    #     y_start = y - 0.035 * math.sin(theta)
 
-        rays = []
+    #     rays = []
 
-        for index in indices:
-            ray_angle = math.radians(degree_increment * index)
-            x_end = x_start + self._sensor_range_max * math.cos(theta + ray_angle)
-            y_end = y_start + self._sensor_range_max * math.sin(theta + ray_angle)
-            rays.append([(x_start, y_start), (x_end, y_end)])
+    #     for index in indices:
+    #         ray_angle = math.radians(degree_increment * index)
+    #         x_end = x_start + self._sensor_range_max * math.cos(theta + ray_angle)
+    #         y_end = y_start + self._sensor_range_max * math.sin(theta + ray_angle)
+    #         rays.append([(x_start, y_start), (x_end, y_end)])
 
-        return rays
+    #     return rays
 
     def _measurement_probability(
         self, measurements: list[float], particle: tuple[float, float, float]
@@ -446,7 +488,7 @@ class ParticleFilter(LocalizationModule):
             )
             for i in measurements
         ]
-        particle_measurements = self._sense(particle)
+        particle_measurements = self._map.sense(particle)
         particle_measurements = [
             (
                 self._sensor_range_min - 0.01

@@ -49,5 +49,15 @@ bool segment_intersect(
     double x0, double y0, double x1, double y1, 
     double x2, double y2, double x3, double y3
 );
+bool map_check_collision(
+    const double* seg_bboxes,
+    int            nsegs,
+    double         x0,
+    double         y0,
+    double         x1,
+    double         y1,
+    double*        out_x,
+    double*        out_y
+);
 
 #endif
