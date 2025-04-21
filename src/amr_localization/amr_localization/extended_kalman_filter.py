@@ -7,8 +7,6 @@ import os
 import datetime
 import pytz
 from matplotlib.patches import Ellipse
-import rclpy
-import rclpy.logging
 
 
 class EKF(LocalizationModule):
@@ -62,7 +60,7 @@ class EKF(LocalizationModule):
         self._timestamp = datetime.datetime.now(
             pytz.timezone("Europe/Madrid")
         ).strftime("%Y-%m-%d_%H-%M-%S")
-        self._npoints = 16
+        self._npoints = 24
         self._window = 3
         self._iteration = 0
 

@@ -348,8 +348,14 @@ class ParticleFilter(LocalizationModule):
             sampler = SamplingTest(
                 self._map, self._sensor_range_min, self._sensor_range_max
             )
+            import time
+            t0 = time.time()
             particles = sampler.test_sampling(
                 self.first_measurement, (-0.2, -0.2, 0), particle_count
+            )
+            t1 = time.time()
+            rclpy.logging.get_logger("Sampling").warn(
+                f"Sampling time: {t1 - t0} seconds, particles: {len(particles)}"
             )
 
         else:

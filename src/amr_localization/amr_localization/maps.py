@@ -4,6 +4,7 @@ import math
 import numpy as np
 import os
 import platform
+import time
 
 from matplotlib import pyplot as plt
 from shapely.geometry import Point
@@ -76,6 +77,8 @@ class Map:
         self._sensor_range = sensor_range
         self._intersect = self._init_intersect() if compiled_intersect else None
         self._region_segments = self._init_regions() if use_regions else None
+        self._compute_times = [0.0, 0.0, 0.0]
+        self.iters = 0
 
     def bounds(self) -> tuple[float, float, float, float]:
         """Coordinates of a bounding box that contains the map.
@@ -89,83 +92,79 @@ class Map:
         """
         return self._map_polygon.bounds
 
-    def check_collision(
-        self, segment: list[tuple[float, float]], compute_distance: bool = False
-    ) -> tuple[tuple[float, float], float]:
-        """Determines if a segment intersects with the map.
+    def check_collision(self, segment, compute_distance=False):
+        t0 = time.perf_counter()
 
-        Args:
-            segment: Sensor ray or motion trajectory in the format [(start), (end)].
-            compute_distance: True to compute the distance between the robot and the intersection.
-
-        Returns:
-            intersection: Closest collision point (x, y) [m].
-            distance: Distance to the obstacle [m]. nan if not computed.
-
-        """
-        intersections = []
-        distance = float("nan")
-        index = 0
-
+        # region lookup
         try:
             if self._region_segments is not None:
                 r, c = self._xy_to_rc(segment[0])
-
-                if r < 0 or c < 0:  # Consider negative indices out or range
+                if r < 0 or c < 0:
                     raise IndexError
-
                 map_segments = self._region_segments[r][c]
             else:
                 map_segments = self._map_segments
-
-            if self._intersect is not None:
-                xi = ct.c_double(0.0)
-                yi = ct.c_double(0.0)
-                xp = ct.POINTER(ct.c_double)(xi)
-                yp = ct.POINTER(ct.c_double)(yi)
-
-                for map_segment in map_segments:
-                    found = self._intersect.segment_intersect(
-                        xp,
-                        yp,
-                        segment[0][0],
-                        segment[0][1],
-                        segment[1][0],
-                        segment[1][1],
-                        map_segment[0][0],
-                        map_segment[0][1],
-                        map_segment[1][0],
-                        map_segment[1][1],
-                    )
-
-                    if found:
-                        intersections.append((xi.value, yi.value))
-            else:
-                from amr_localization.intersect import Intersect
-
-                intersect = Intersect()
-
-                for map_segment in map_segments:
-                    pt = intersect.segment_intersect(segment, map_segment)
-
-                    if pt is not None:
-                        intersections.append(pt)
-
-            if (compute_distance and intersections) or len(intersections) > 1:
-                distances = [
-                    math.sqrt(
-                        (pt[0] - segment[0][0]) ** 2 + (pt[1] - segment[0][1]) ** 2
-                    )
-                    for pt in intersections
-                ]
-                index = int(np.argmin(distances))
-                distance = distances[index]
         except IndexError:
-            pass  # Sensor rays may be outside the map even if the center of the robot is within it.
+            return [], float("nan")
+        t1 = time.perf_counter()
 
-        intersection = intersections[index] if intersections else []
+        # Precompute ray bbox once
+        x0, y0 = segment[0]
+        x1, y1 = segment[1]
+        ray_min_x, ray_max_x = min(x0, x1), max(x0, x1)
+        ray_min_y, ray_max_y = min(y0, y1), max(y0, y1)
 
-        return intersection, distance
+        closest_sq = float("inf")
+        closest_pt = None
+
+        xi = ct.c_double()
+        yi = ct.c_double()
+        xp = ct.POINTER(ct.c_double)(xi)
+        yp = ct.POINTER(ct.c_double)(yi)
+
+        for start_pt, end_pt in map_segments:
+            sx0, sy0 = start_pt
+            sx1, sy1 = end_pt
+
+            # 1) axis-aligned bbox reject
+            if sx1 < sx0:
+                sx0, sx1 = sx1, sx0
+            if sy1 < sy0:
+                sy0, sy1 = sy1, sy0
+            if sx1 < ray_min_x or sx0 > ray_max_x or sy1 < ray_min_y or sy0 > ray_max_y:
+                continue
+
+            # 2) call into C
+            if not self._intersect.segment_intersect(
+                xp, yp, x0, y0, x1, y1, sx0, sy0, sx1, sy1
+            ):
+                continue
+
+            # 3) track only the closest intersection
+            dx = xi.value - x0
+            dy = yi.value - y0
+            dist_sq = dx * dx + dy * dy
+            if dist_sq < closest_sq:
+                closest_sq = dist_sq
+                closest_pt = (xi.value, yi.value)
+        t2 = time.perf_counter()
+
+        # distance result
+        distance = math.sqrt(closest_sq) if closest_pt is not None else float("nan")
+        if not compute_distance and closest_pt is None:
+            return [], float("nan")
+
+        t3 = time.perf_counter()
+        self._compute_times[0] += t1 - t0
+        self._compute_times[1] += t2 - t1
+        self._compute_times[2] += t3 - t2
+        self.iters += 1
+        if self.iters % 100000 == 0:
+            print(
+                f"region: {self._compute_times[0]:.4f}s, loop: {self._compute_times[1]:.4f}s, distance: {self._compute_times[2]:.4f}s",
+                flush=True,
+            )
+        return (closest_pt or []), distance
 
     def contains(self, point: tuple[float, float]) -> bool:
         """Determines whether a point is within the map limits.
@@ -435,16 +434,6 @@ class Map:
             "Darwin": "libintersect.dylib",
             "Linux": "libintersect.so",
         }
-        # Print detected operating system
-        detected_os = platform.system()
-        print(f"Detected operating system: {detected_os}")
-
-        # Print which file will be loaded
-        library_file = library_names[detected_os]
-        print(f"Loading library file: {library_file}")
-
-        library_path = os.path.join(os.path.dirname(__file__), library_file)
-        print(f"Full library path: {library_path}")
 
         library_path = os.path.join(
             os.path.dirname(__file__), library_names[platform.system()]
