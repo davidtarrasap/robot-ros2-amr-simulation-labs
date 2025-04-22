@@ -41,6 +41,7 @@ class ParticleFilter(LocalizationModule):
             float("nan"),
             float("nan"),
         ),
+        max_generating_time: float = 3.0,
     ):
         """Particle filter class initializer.
 
@@ -85,15 +86,18 @@ class ParticleFilter(LocalizationModule):
         self._initial_pose_sigma = initial_pose_sigma
 
         self._figure, self._axes = plt.subplots(1, 1, figsize=(7, 7))
-        self._timestamp = datetime.datetime.now(
-            pytz.timezone("Europe/Madrid")
-        ).strftime("%Y-%m-%d_%H-%M-%S")
+        self._timestamp = datetime.datetime.now(pytz.timezone("Europe/Madrid")).strftime(
+            "%Y-%m-%d_%H-%M-%S"
+        )
         self._particles = None
         self.first_measurement = None
+        self.max_generating_time = max_generating_time
 
     def initialize_particle_filter(self) -> None:
         self._particles = self._init_particles(
-            self._particle_count,
+            self._particle_count_uniform,
+            self._particle_count_estimate,
+            self.max_generating_time,
             self._global_localization,
             self._initial_pose,
             self._initial_pose_sigma,
@@ -133,9 +137,7 @@ class ParticleFilter(LocalizationModule):
             tetra_particles[labels == most_frequent_label], axis=0
         )
 
-        pose_theta = np.arctan2(
-            centroid_most_frequent_label[3], centroid_most_frequent_label[2]
-        )
+        pose_theta = np.arctan2(centroid_most_frequent_label[3], centroid_most_frequent_label[2])
 
         pose: tuple[float, float, float] = (
             centroid_most_frequent_label[0],
@@ -167,15 +169,9 @@ class ParticleFilter(LocalizationModule):
             earlier_particle = self._particles[i].copy()
             if abs(noise_w) < 1e-3:
                 # Straight line motion equations
-                self._particles[i][0] += (
-                    noise_v * np.cos(self._particles[i][2]) * self._dt
-                )
-                self._particles[i][1] += (
-                    noise_v * np.sin(self._particles[i][2]) * self._dt
-                )
-                self._particles[i][2] = (self._particles[i][2] + noise_w * self._dt) % (
-                    2 * np.pi
-                )
+                self._particles[i][0] += noise_v * np.cos(self._particles[i][2]) * self._dt
+                self._particles[i][1] += noise_v * np.sin(self._particles[i][2]) * self._dt
+                self._particles[i][2] = (self._particles[i][2] + noise_w * self._dt) % (2 * np.pi)
             else:
                 # Circular motion equations
                 self._particles[i][0] += (noise_v / noise_w) * (
@@ -186,9 +182,7 @@ class ParticleFilter(LocalizationModule):
                     np.cos(self._particles[i][2])
                     - np.cos(self._particles[i][2] + noise_w * self._dt)
                 )
-                self._particles[i][2] = (self._particles[i][2] + noise_w * self._dt) % (
-                    2 * np.pi
-                )
+                self._particles[i][2] = (self._particles[i][2] + noise_w * self._dt) % (2 * np.pi)
 
             collision, _ = self._map.check_collision(
                 [
@@ -197,9 +191,7 @@ class ParticleFilter(LocalizationModule):
                 ]
             )
             # Move particles outside the map to the border
-            if collision and not self._map.contains(
-                (self._particles[i][0], self._particles[i][1])
-            ):
+            if collision and not self._map.contains((self._particles[i][0], self._particles[i][1])):
                 self._particles[i][0] = collision[0]
                 self._particles[i][1] = collision[1]
 
@@ -222,8 +214,7 @@ class ParticleFilter(LocalizationModule):
         """
         # TODO: 3.9. Complete the function body with your code (i.e., replace the pass statement).
         unnormalised_weights = [
-            self._measurement_probability(measurements, particle)
-            for particle in self._particles
+            self._measurement_probability(measurements, particle) for particle in self._particles
         ]
         W = sum(unnormalised_weights)
         normalised_weights = np.array(unnormalised_weights) / W
@@ -325,7 +316,9 @@ class ParticleFilter(LocalizationModule):
 
     def _init_particles(
         self,
-        particle_count: int,
+        particle_count_uniform: int,
+        particle_count_estimate: int,
+        max_generating_time: float,
         global_localization: bool,
         initial_pose: tuple[float, float, float],
         initial_pose_sigma: tuple[float, float, float],
@@ -344,29 +337,45 @@ class ParticleFilter(LocalizationModule):
         Returns: A NumPy array of tuples (x, y, theta) [m, m, rad].
 
         """
-        particles = np.empty((particle_count, 3), dtype=object)
+        # particles = np.empty((particle_count_uniform + particle_count_estimate, 3), dtype=object)
 
         # TODO: 3.4. Complete the missing function body with your code.
         x_min, y_min, x_max, y_max = self._map.bounds()
         if global_localization:
+            # --- Uniform sampling ---
+            particles_uniform = np.empty((particle_count_uniform, 3), dtype=object)
+
+            for i in range(particle_count_uniform):
+                x = (x_max - x_min) * random.random() + x_min
+                y = (y_max - y_min) * random.random() + y_min
+                while not self._map.contains((x, y)):
+                    x = (x_max - x_min) * random.random() + x_min
+                    y = (y_max - y_min) * random.random() + y_min
+                theta = random.randint(0, 3) * np.pi / 2
+                particles_uniform[i, :] = np.array([x, y, theta])
+
+            # --- Estimate sampling ---
             sampler = SamplingTest(
-                self._map, self._sensor_range_min, self._sensor_range_max
+                self._map, self._sensor_range_min, self._sensor_range_max, max_generating_time
             )
             import time
 
             t0 = time.time()
             # por qué está hardcodeado el valor de initial_pose a (-0.2, -0.2, 0)?
-            particles = sampler.test_sampling(
-                self.first_measurement, initial_pose, particle_count
+            particles_estimate = sampler.test_sampling(
+                self.first_measurement, initial_pose, particle_count_estimate
             )
             t1 = time.time()
             rclpy.logging.get_logger("Sampling").warn(
-                f"Sampling time: {t1 - t0} seconds, particles: {len(particles)}"
+                f"Sampling time: {t1 - t0} seconds, particles: {len(particles_estimate)}"
             )
+            particles = np.concatenate([particles_uniform, particles_estimate], axis=0)
 
         else:
-            for i in range(particle_count):
-
+            particles = np.empty(
+                (particle_count_uniform + particle_count_estimate, 3), dtype=object
+            )
+            for i in range(particle_count_estimate + particle_count_uniform):
                 # x = (x_max - x_min) * random.random() + x_min
                 # y = (y_max - y_min) * random.random() + y_min
                 # while not self._map.contains((x, y)):
@@ -378,9 +387,7 @@ class ParticleFilter(LocalizationModule):
                 while not self._map.contains((x, y)):
                     x = initial_pose[0] + random.gauss(0, initial_pose_sigma[0])
                     y = initial_pose[1] + random.gauss(0, initial_pose_sigma[1])
-                theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % (
-                    2 * np.pi
-                )
+                theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % (2 * np.pi)
                 particles[i, :] = np.array([x, y, theta])
 
         return particles
@@ -485,28 +492,18 @@ class ParticleFilter(LocalizationModule):
 
         # TODO: 3.8. Complete the missing function body with your code.
         measurements = [
-            (
-                self._sensor_range_min - 0.01
-                if np.isnan(i) or i < self._sensor_range_min
-                else i
-            )
+            (self._sensor_range_min - 0.01 if np.isnan(i) or i < self._sensor_range_min else i)
             for i in measurements
         ]
         particle_measurements = self._map.sense(particle)
         particle_measurements = [
-            (
-                self._sensor_range_min - 0.01
-                if np.isnan(m) or m < self._sensor_range_min
-                else m
-            )
+            (self._sensor_range_min - 0.01 if np.isnan(m) or m < self._sensor_range_min else m)
             for m in particle_measurements
         ]
         for actual, predicted in zip(
             measurements[:: len(measurements) // len(particle_measurements)],
             particle_measurements,
         ):
-            probability += np.log(
-                self._gaussian(mu=predicted, sigma=self._sigma_z, x=actual)
-            )
+            probability += np.log(self._gaussian(mu=predicted, sigma=self._sigma_z, x=actual))
 
         return np.exp(probability)
