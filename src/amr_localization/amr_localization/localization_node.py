@@ -41,7 +41,8 @@ class LocalizationNode(LifecycleNode):
         self.declare_parameter("global_localization", True)
         self.declare_parameter("initial_pose", (0.0, 0.0, math.radians(0)))
         self.declare_parameter("initial_pose_sigma", (0.05, 0.05, math.radians(5)))
-        self.declare_parameter("particles", 1000)
+        self.declare_parameter("particles_uniform", 1000)
+        self.declare_parameter("particles_estimate", 1000)
         self.declare_parameter("sigma_v", 0.1)
         self.declare_parameter("sigma_w", 0.1)
         self.declare_parameter("sigma_z", 0.1)
@@ -80,8 +81,15 @@ class LocalizationNode(LifecycleNode):
                 .get_parameter_value()
                 .double_array_value.tolist()
             )
-            particles = (
-                self.get_parameter("particles").get_parameter_value().integer_value
+            particles_uniform = (
+                self.get_parameter("particles_uniform")
+                .get_parameter_value()
+                .integer_value
+            )
+            particles_estimate = (
+                self.get_parameter("particles_estimate")
+                .get_parameter_value()
+                .integer_value
             )
             sigma_v = self.get_parameter("sigma_v").get_parameter_value().double_value
             sigma_w = self.get_parameter("sigma_w").get_parameter_value().double_value
@@ -102,7 +110,8 @@ class LocalizationNode(LifecycleNode):
             self._particle_filter = ParticleFilter(
                 dt,
                 map_path,
-                particle_count=particles,
+                particle_count_uniform=particles_uniform,
+                particle_count_estimate=particles_estimate,
                 sigma_v=sigma_v,
                 sigma_w=sigma_w,
                 sigma_z=sigma_z,
