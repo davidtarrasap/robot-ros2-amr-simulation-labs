@@ -11,6 +11,7 @@ from amr_localization.maps import Map
 from amr_localization.sampling_test import SamplingTest
 from matplotlib import pyplot as plt
 from sklearn.cluster import DBSCAN
+from time import perf_counter
 
 import rclpy.logging
 
@@ -22,7 +23,8 @@ class ParticleFilter(LocalizationModule):
         self,
         dt: float,
         map_path: str,
-        particle_count: int,
+        particle_count_uniform: int = 1000,
+        particle_count_estimate: int = 100,
         sigma_v: float = 0.05,
         sigma_w: float = 0.1,
         sigma_z: float = 0.2,
@@ -57,8 +59,10 @@ class ParticleFilter(LocalizationModule):
 
         """
         self._dt: float = dt
-        self._initial_particle_count: int = particle_count
-        self._particle_count: int = particle_count
+        self._initial_particle_count: int = particle_count_uniform + particle_count_estimate
+        self._particle_count: int = particle_count_uniform + particle_count_estimate
+        self._particle_count_uniform: int = particle_count_uniform
+        self._particle_count_estimate: int = particle_count_estimate
         self._sensor_range_max: float = sensor_range_max
         self._sensor_range_min: float = sensor_range_min
         self._sigma_v: float = sigma_v
@@ -76,7 +80,6 @@ class ParticleFilter(LocalizationModule):
             safety_distance=0.08,
         )
 
-        self._particle_count = particle_count
         self._global_localization = global_localization
         self._initial_pose = initial_pose
         self._initial_pose_sigma = initial_pose_sigma
@@ -352,8 +355,9 @@ class ParticleFilter(LocalizationModule):
             import time
 
             t0 = time.time()
+            # por qué está hardcodeado el valor de initial_pose a (-0.2, -0.2, 0)?
             particles = sampler.test_sampling(
-                self.first_measurement, (-0.2, -0.2, 0), particle_count
+                self.first_measurement, initial_pose, particle_count
             )
             t1 = time.time()
             rclpy.logging.get_logger("Sampling").warn(
@@ -377,7 +381,7 @@ class ParticleFilter(LocalizationModule):
                 theta = random.gauss(initial_pose[2], initial_pose_sigma[2]) % (
                     2 * np.pi
                 )
-            particles[i, :] = np.array([x, y, theta])
+                particles[i, :] = np.array([x, y, theta])
 
         return particles
 

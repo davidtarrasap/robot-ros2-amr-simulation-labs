@@ -10,7 +10,7 @@ import math
 
 
 class SamplingTest:
-    def __init__(self, map_obj, sensor_range_min, sensor_range_max):
+    def __init__(self, map_obj, sensor_range_min, sensor_range_max, max_generating_time=3.0):
         self.likelihood_measurement = LikelihoodMeasurement(
             map_obj,
             sensor_range_min,
@@ -21,6 +21,7 @@ class SamplingTest:
             proposal_variance=1,
             warmup=50,
             spacing=10,
+            max_generating_time=max_generating_time,
         )
 
     def test_sampling(self, initial_measurement, initial_pose, num_samples=1000):

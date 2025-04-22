@@ -1,5 +1,6 @@
 import numpy as np
 import rclpy.logging
+from time import perf_counter
 
 
 class MCSampler:
@@ -7,15 +8,17 @@ class MCSampler:
     Monte Carlo Sampler for generating samples from a given distribution.
     """
 
-    def __init__(self, likelihood, proposal_variance=1, warmup=50, spacing=10):
+    def __init__(self, likelihood, proposal_variance=1, warmup=50, spacing=10, max_generating_time=3.0):
 
         self.likelihood = likelihood
         self.proposal_variance = proposal_variance
         self.warmup = warmup
         self.spacing = spacing
+        self.max_generating_time = max_generating_time  # seconds
 
     def generate_samples(self, initial_point, num_samples=1000):
         """Generate samples more efficiently."""
+        t0 = perf_counter()
         # Define the allowed discrete theta values
         theta_values = np.array([0, np.pi/2, np.pi, 3*np.pi/2])
         
@@ -34,6 +37,8 @@ class MCSampler:
         spacing = 0
         
         while len(samples) < num_samples:
+            if perf_counter() - t0 > self.max_generating_time:
+                break
             # Generate proposal for x,y more efficiently using normal distribution
             proposal_xy = current_point[:2] + np.random.normal(0, proposal_std, 2)
             
