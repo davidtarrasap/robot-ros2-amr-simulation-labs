@@ -41,7 +41,7 @@ class PRM:
             connection_distance: Maximum distance to consider adding an edge between two nodes [m].
             sensor_range_max: Sensor measurement range [m].
         """
-        self._map: Map = Map(
+        self._map: Map = Map.get_instance(
             map_path,
             sensor_range=sensor_range_max,
             safety_distance=obstacle_safety_distance,
@@ -204,7 +204,6 @@ class PRM:
         Returns: Smoothed path (initial location first) in (x, y) format.
 
         """
-        # TODO: 4.5. Complete the function body (i.e., load smoothed_path).
         if additional_smoothing_points > 0:
             # Insert additional points between path segments
             expanded_path = []
@@ -361,7 +360,6 @@ class PRM:
         Returns: A modified graph with lists of connected nodes as values.
 
         """
-        # TODO: 4.2. Complete the missing function body with your code.
         points = np.array(list(graph.keys()))
         self._kdtree = scipy.spatial.cKDTree(points)
         for point in graph.keys():
@@ -427,7 +425,6 @@ class PRM:
         """
         graph: dict[tuple[float, float], list[tuple[float, float]]] = {}
 
-        # TODO: 4.1. Complete the missing function body with your code.
         x_min, y_min, x_max, y_max = self._map.bounds()
         if use_grid:
             for x in np.arange(x_min, x_max, grid_size):
@@ -465,7 +462,6 @@ class PRM:
         """
         path: list[tuple[float, float]] = []
 
-        # TODO: 4.4. Complete the missing function body with your code.
         current_node = goal
         while current_node in ancestors:
             path.append(current_node)
