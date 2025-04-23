@@ -10,7 +10,9 @@ import math
 
 
 class SamplingTest:
-    def __init__(self, map_obj, sensor_range_min, sensor_range_max, max_generating_time=3.0):
+    def __init__(
+        self, map_obj, sensor_range_min, sensor_range_max, max_generating_time=3.0
+    ):
         self.likelihood_measurement = LikelihoodMeasurement(
             map_obj,
             sensor_range_min,
@@ -26,21 +28,21 @@ class SamplingTest:
 
     def test_sampling(self, initial_measurement, initial_pose, num_samples=1000):
         self.likelihood_measurement.set_initial_measurement(initial_measurement)
-        profiler = cProfile.Profile()
-        profiler.enable()
+        # profiler = cProfile.Profile()
+        # profiler.enable()
 
         samples = self._sampler.generate_samples(
             initial_pose,
             num_samples=num_samples,
         )
 
-        profiler.disable()
+        # profiler.disable()
 
         # Print results sorted by cumulative time
-        s = io.StringIO()
-        ps = pstats.Stats(profiler, stream=s).sort_stats(SortKey.CUMULATIVE)
-        ps.print_stats(20)  # Print top 20 time-consuming functions
-        print(s.getvalue())
+        # s = io.StringIO()
+        # ps = pstats.Stats(profiler, stream=s).sort_stats(SortKey.CUMULATIVE)
+        # ps.print_stats(20)  # Print top 20 time-consuming functions
+        # print(s.getvalue())
 
         return samples
 
@@ -56,8 +58,6 @@ class LikelihoodMeasurement:
         self._initial_measurement = initial_measurement[
             :: len(initial_measurement) // 8
         ]
-
-    
 
     def _measurement_probability(self, pose: tuple[float, float, float]) -> float:
         """Computes the probability of a set of measurements given a pose's pose.

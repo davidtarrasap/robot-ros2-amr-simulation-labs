@@ -8,6 +8,7 @@ from nav_msgs.msg import Path
 import math
 import traceback
 from transforms3d.euler import quat2euler
+import time
 
 from amr_control.pure_pursuit import PurePursuit
 
@@ -28,20 +29,26 @@ class PurePursuitNode(LifecycleNode):
             state: Current lifecycle state.
 
         """
-        self.get_logger().info(f"Transitioning from '{state.label}' to 'inactive' state.")
+        self.get_logger().info(
+            f"Transitioning from '{state.label}' to 'inactive' state."
+        )
 
         try:
             # Parameters
             dt = self.get_parameter("dt").get_parameter_value().double_value
             lookahead_distance = (
-                self.get_parameter("lookahead_distance").get_parameter_value().double_value
+                self.get_parameter("lookahead_distance")
+                .get_parameter_value()
+                .double_value
             )
 
             # Subscribers
             self._subscriber_pose = self.create_subscription(
                 PoseStamped, "pose", self._compute_commands_callback, 10
             )
-            self._subscriber_path = self.create_subscription(Path, "path", self._path_callback, 10)
+            self._subscriber_path = self.create_subscription(
+                Path, "path", self._path_callback, 10
+            )
 
             # Publishers
             self._publisher = self.create_publisher(TwistStamped, "cmd_vel", 10)
@@ -101,10 +108,7 @@ class PurePursuitNode(LifecycleNode):
 
         """
         # TODO: 4.8. Complete the function body with your code (i.e., replace the pass statement).
-        path = [
-            (pose.pose.position.x, pose.pose.position.y)
-            for pose in path_msg.poses
-        ]
+        path = [(pose.pose.position.x, pose.pose.position.y) for pose in path_msg.poses]
         self._pure_pursuit._path = path
         self._pure_pursuit._prepared = False
 

@@ -6,7 +6,7 @@ import math
 
 def generate_launch_description():
     world = "project"
-    start = (-1.0, -1.0, math.radians(90))
+    start = (0.2, -0.6, math.radians(90))
     goal = (-0.6, 1.0)
 
     # particle_filter_node = LifecycleNode(
@@ -20,7 +20,8 @@ def generate_launch_description():
     #         {
     #             "enable_plot": False,
     #             "global_localization": True,
-    #             "particles": 2000,
+    #             "particles_uniform": 1000,
+    #             "particles_estimate": 500,
     #             "sigma_v": 0.05,
     #             "sigma_w": 0.1,
     #             "sigma_z": 0.2,
@@ -40,7 +41,7 @@ def generate_launch_description():
             {
                 "enable_plot": False,
                 "global_localization": True,
-                "particles_uniform": 2000,
+                "particles_uniform": 1000,
                 "particles_estimate": 500,
                 "sigma_v": 0.05,
                 "sigma_w": 0.1,
@@ -91,7 +92,7 @@ def generate_launch_description():
         namespace="",
         output="screen",
         arguments=["--ros-args", "--log-level", "WARN"],
-        parameters=[{"lookahead_distance": 0.2}],
+        parameters=[{"lookahead_distance": 0.15}],
     )
 
     coppeliasim_node = LifecycleNode(
@@ -119,8 +120,8 @@ def generate_launch_description():
         parameters=[
             {
                 "node_startup_order": (
-                    # "particle_filter",
-                    "localization",
+                    "particle_filter",
+                    # "localization",
                     "probabilistic_roadmap",
                     "wall_follower",
                     "pure_pursuit",

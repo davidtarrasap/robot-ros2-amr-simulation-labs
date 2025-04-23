@@ -36,7 +36,7 @@ class WallFollowerNode(LifecycleNode):
         # Parameters
         self.declare_parameter("dt", 0.05)
         self.declare_parameter("enable_localization", False)
-        #self._has_path = False
+        # self._has_path = False
         self._stopped = False
 
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
@@ -127,21 +127,25 @@ class WallFollowerNode(LifecycleNode):
 
         """
         # Logic to stop the wall follower when a path is received and to stop the wall follower when the robot is localized.
-        #self.get_logger().warn(f"[WF] localized={pose_msg.localized}, has_path={self._has_path}")
+        # self.get_logger().warn(f"[WF] localized={pose_msg.localized}, has_path={self._has_path}")
         if pose_msg.localized:
-            if not self._stopped:
-                self.get_logger().warn("WallFollower: robot localizado → STOP permanente")
-                self._publish_velocity_commands(0.0, 0.0)
-                self._stopped = True
+            return
+
+        if not self._stopped:
+            self.get_logger().warn("WallFollower: robot localizado → STOP permanente")
+            self._publish_velocity_commands(0.0, 0.0)
+            self._stopped = True
             return
 
         # 2) Si aún NO estamos localizados, seguimos wall‑following
+        
         z_v = odom_msg.twist.twist.linear.x
         z_w = odom_msg.twist.twist.angular.z
         v, w = self._wall_follower.compute_commands(scan_msg, z_v, z_w)
-        self.get_logger().info(f"WF Commands: v = {v:.3f}, w = {w:+.3f}")
+        # self.get_logger().info(f"WF Commands: v = {v:.3f}, w = {w:+.3f}")
         self._publish_velocity_commands(v, w)
         
+
     # def _path_callback(self, path_msg: Path):
 
     #     if path_msg.poses:

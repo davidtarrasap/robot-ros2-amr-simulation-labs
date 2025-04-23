@@ -27,7 +27,7 @@ import pstats
 import io
 
 # Create profilers as class variables
-profilers = {"motion": cProfile.Profile(), "measurement": cProfile.Profile()}
+# profilers = {"motion": cProfile.Profile(), "measurement": cProfile.Profile()}
 
 
 class LocalizationNode(LifecycleNode):
@@ -186,6 +186,7 @@ class LocalizationNode(LifecycleNode):
             scan_msg: Message containing LiDAR sensor readings.
 
         """
+        
         # Parse measurements
         z_v: float = odom_msg.twist.twist.linear.x
         z_w: float = odom_msg.twist.twist.angular.z
@@ -213,11 +214,11 @@ class LocalizationNode(LifecycleNode):
         pose = (float("inf"), float("inf"), float("inf"))
 
         if self._localized or not self._steps % self._steps_btw_sense_updates:
-            profilers["measurement"].enable()
+            # profilers["measurement"].enable()
             start_time = time.perf_counter()
             self._localized, pose = self._active_localization_module.correct(z_us)
             sense_time = time.perf_counter() - start_time
-            profilers["measurement"].disable()
+            # profilers["measurement"].disable()
 
             self.get_logger().info(f"Sense step time: {sense_time:6.3f} s")
 
@@ -228,7 +229,8 @@ class LocalizationNode(LifecycleNode):
                 self._localized
                 and self._active_localization_module == self._particle_filter
             ):
-                self._active_localization_module = self._ekf
+                # self._active_localization_module = self._ekf
+                self._active_localization_module._particle_count = 75
                 self._active_localization_module.set_initial_pose(pose)
                 self.get_logger().info("Switching to EKF localization module.")
             elif not self._localized and self._active_localization_module == self._ekf:
@@ -246,11 +248,11 @@ class LocalizationNode(LifecycleNode):
             z_v: Odometric estimate of the linear velocity of the robot center [m/s].
             z_w: Odometric estimate of the angular velocity of the robot center [rad/s].
         """
-        profilers["motion"].enable()
+        # profilers["motion"].enable()
         start_time = time.perf_counter()
         self._active_localization_module.move(z_v, z_w)
         move_time = time.perf_counter() - start_time
-        profilers["motion"].disable()
+        # profilers["motion"].disable()
 
         self.get_logger().info(f"Move step time: {move_time:7.3f} s")
 
@@ -292,17 +294,17 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
 
-    print("\n--- Motion Step Profiling Results ---")
-    s = io.StringIO()
-    ps = pstats.Stats(profilers["motion"], stream=s).sort_stats("cumulative")
-    ps.print_stats(20)  # Print top 20 functions by cumulative time
-    rclpy.logging.get_logger("PROFILING").warn(s.getvalue())
+    # print("\n--- Motion Step Profiling Results ---")
+    # s = io.StringIO()
+    # ps = pstats.Stats(profilers["motion"], stream=s).sort_stats("cumulative")
+    # ps.print_stats(20)  # Print top 20 functions by cumulative time
+    # rclpy.logging.get_logger("PROFILING").warn(s.getvalue())
 
-    print("\n--- Measurement Step Profiling Results ---")
-    s = io.StringIO()
-    ps = pstats.Stats(profilers["measurement"], stream=s).sort_stats("cumulative")
-    ps.print_stats(20)  # Print top 20 functions by cumulative time
-    rclpy.logging.get_logger("PROFILING").warn(s.getvalue())
+    # print("\n--- Measurement Step Profiling Results ---")
+    # s = io.StringIO()
+    # ps = pstats.Stats(profilers["measurement"], stream=s).sort_stats("cumulative")
+    # ps.print_stats(20)  # Print top 20 functions by cumulative time
+    # rclpy.logging.get_logger("PROFILING").warn(s.getvalue())
 
     localization_node.destroy_node()
     rclpy.try_shutdown()

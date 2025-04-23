@@ -81,10 +81,14 @@ class ParticleFilterNode(LifecycleNode):
                 .double_array_value.tolist()
             )
             particles_uniform = (
-                self.get_parameter("particles_uniform").get_parameter_value().integer_value
+                self.get_parameter("particles_uniform")
+                .get_parameter_value()
+                .integer_value
             )
             particles_estimate = (
-                self.get_parameter("particles_estimate").get_parameter_value().integer_value
+                self.get_parameter("particles_estimate")
+                .get_parameter_value()
+                .integer_value
             )
             sigma_v = self.get_parameter("sigma_v").get_parameter_value().double_value
             sigma_w = self.get_parameter("sigma_w").get_parameter_value().double_value
