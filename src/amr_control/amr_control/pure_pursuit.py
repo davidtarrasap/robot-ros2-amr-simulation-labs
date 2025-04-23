@@ -5,15 +5,23 @@ import matplotlib.pyplot as plt
 
 
 class PurePursuit:
-    """Class to follow a path using a simple pure pursuit controller."""
+    """
+    Pure Pursuit path following algorithm implementation.
+    
+    This controller takes a path as a sequence of (x,y) waypoints and computes
+    velocity commands to steer a robot along the path. The algorithm:
+    1. Finds the closest point on the path to the robot's current position
+    2. Looks ahead on the path by a specified distance to find a target point
+    3. Calculates steering commands to guide the robot toward that target point
+    """
 
-    def __init__(self, dt: float, lookahead_distance: float = 0.5):
-        """Pure pursuit class initializer.
-
+    def __init__(self, dt: float, lookahead_distance: float = 0.5) -> None:
+        """
+        Initialize the Pure Pursuit controller.
+        
         Args:
-            dt: Sampling period [s].
-            lookahead_distance: Distance to the next target point [m].
-
+            dt: Control loop time step in seconds
+            lookahead_distance: Distance to look ahead on the path for the target point in meters
         """
         self._dt: float = dt
         self._lookahead_distance: float = lookahead_distance
@@ -21,19 +29,25 @@ class PurePursuit:
         self._prepared: bool = False
 
     def compute_commands(self, x: float, y: float, theta: float) -> tuple[float, float]:
-        """Pure pursuit controller implementation.
-
-        Args:
-            x: Estimated robot x coordinate [m].
-            y: Estimated robot y coordinate [m].
-            theta: Estimated robot heading [rad].
-
-        Returns:
-            v: Linear velocity [m/s].
-            w: Angular velocity [rad/s].
-
         """
-        # TODO: 4.11. Complete the function body with your code (i.e., compute v and w).
+        Calculate velocity commands to follow the path.
+        
+        This method handles both the initial alignment phase and normal path following:
+        - If no path exists, returns zero velocities
+        - In the preparation phase, aligns the robot with the path before moving
+        - Once aligned, follows the path using the pure pursuit algorithm
+        
+        Args:
+            x: Robot's current x-coordinate in meters
+            y: Robot's current y-coordinate in meters
+            theta: Robot's current heading angle in radians
+            
+        Returns:
+            tuple containing:
+                v: Linear velocity command in m/s
+                w: Angular velocity command in rad/s
+        """
+
         if not self._path:
             v = 0.0
             w = 0.0
@@ -70,14 +84,6 @@ class PurePursuit:
             (x_c, y_c), origin_idx = self._find_closest_point(x, y)
             x_l, y_l = self._find_target_point((x_c, y_c), origin_idx)
             beta = np.arctan2(y_l - y, x_l - x)
-            # plt.clf()
-            # plt.plot(x_l, y_l, "ro")
-            # plt.plot(x, y, "bo")
-            # plt.axis("equal")
-            # plt.plot(x_c, y_c, "go")
-            # path_x, path_y = zip(*self._path)
-            # plt.plot(path_x, path_y, "k-")
-            # plt.pause(0.001)
 
             alpha = (beta - theta) % (2 * np.pi)
             alpha = alpha - (2 * np.pi) if alpha > np.pi else alpha
@@ -101,29 +107,39 @@ class PurePursuit:
 
     @property
     def path(self) -> list[tuple[float, float]]:
-        """Path getter."""
+        """
+        Get the current path waypoints.
+        
+        Returns:
+            List of (x,y) coordinate tuples representing the path
+        """
         return self._path
 
     @path.setter
     def path(self, value: list[tuple[float, float]]) -> None:
-        """Path setter."""
+        """
+        Set a new path for the controller to follow.
+        
+        Args:
+            value: List of (x,y) coordinate tuples representing the new path
+        """
         self._path = value
 
     def _find_closest_point(
         self, x: float, y: float
     ) -> tuple[tuple[float, float], int]:
-        """Find the closest path point to the current robot pose.
-
-        Args:
-            x: Estimated robot x coordinate [m].
-            y: Estimated robot y coordinate [m].
-
-        Returns:
-            tuple[float, float]: (x, y) coordinates of the closest path point [m].
-            int: Index of the path point found.
-
         """
-        # TODO: 4.9. Complete the function body (i.e., find closest_xy and closest_idx).
+        Find the closest point on the path to the robot's current position.
+        
+        Args:
+            x: Robot's current x-coordinate in meters
+            y: Robot's current y-coordinate in meters
+            
+        Returns:
+            tuple containing:
+                tuple[float, float]: (x,y) coordinates of the closest path point
+                int: Index of this point in the path list
+        """
         closest_xy = min(self._path, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)
         closest_idx = self._path.index(closest_xy)
 
@@ -132,18 +148,21 @@ class PurePursuit:
     def _find_target_point(
         self, origin_xy: tuple[float, float], origin_idx: int
     ) -> tuple[float, float]:
-        """Find the destination path point based on the lookahead distance.
-
+        """
+        Find the lookahead target point on the path.
+        
+        Starting from the closest point on the path, searches forward until finding
+        a point that is at least lookahead_distance away. Returns the last point in
+        the path if no point satisfies the lookahead distance requirement.
+        
         Args:
-            origin_xy: Current location of the robot (x, y) [m].
-            origin_idx: Index of the current path point.
-
+            origin_xy: (x,y) coordinates of the reference point on the path
+            origin_idx: Index of the reference point in the path list
+            
         Returns:
-            tuple[float, float]: (x, y) coordinates of the target point [m].
-
+            tuple[float, float]: (x,y) coordinates of the target lookahead point
         """
         target_xy = self._path[-1]
-        # TODO: 4.10. Complete the function body with your code (i.e., determine target_xy).
         for i in self.path[origin_idx:]:
             if (
                 np.sqrt((i[0] - origin_xy[0]) ** 2 + (i[1] - origin_xy[1]) ** 2)

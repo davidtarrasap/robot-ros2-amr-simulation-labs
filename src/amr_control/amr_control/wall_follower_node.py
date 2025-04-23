@@ -1,6 +1,5 @@
 import rclpy
 from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
-from nav_msgs.msg import Path
 
 from rclpy.qos import (
     QoSProfile,
@@ -29,22 +28,39 @@ QOS_SENSOR = QoSProfile(
 
 
 class WallFollowerNode(LifecycleNode):
-    def __init__(self):
-        """Wall follower node initializer."""
+    """
+    ROS2 Lifecycle Node implementing a Wall Following controller.
+
+    This node subscribes to laser scan and odometry data, computes appropriate
+    velocity commands for wall following behavior, and publishes them.
+    Once the robot is localized, wall following behavior stops.
+    """
+
+    def __init__(self) -> None:
+        """
+        Initialize the Wall Follower node with ROS parameters.
+        """
         super().__init__("wall_follower")
 
         # Parameters
         self.declare_parameter("dt", 0.05)
         self.declare_parameter("enable_localization", False)
         # self._has_path = False
-        self._stopped = False
+        self._stopped: bool = False
 
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Handles a configuring transition.
+        """
+        Configure the node when transitioning from unconfigured to inactive state.
+
+        Sets up subscribers, publishers, and initializes the wall follower controller
+        with parameters from the parameter server.
 
         Args:
-            state: Current lifecycle state.
+            state: Current lifecycle state of the node
 
+        Returns:
+            TransitionCallbackReturn: SUCCESS if configuration completes successfully,
+                                     ERROR otherwise
         """
         self.get_logger().info(
             f"Transitioning from '{state.label}' to 'inactive' state."
@@ -82,7 +98,6 @@ class WallFollowerNode(LifecycleNode):
                 self._subscribers, queue_size=10, slop=9
             )
             ts.registerCallback(self._compute_commands_callback)
-            # TODO: 4.12. Add /pose to the synced subscriptions only if localization is enabled.
 
             # Publishers
             # Create the /cmd_vel velocity commands publisher (TwistStamped message).
@@ -100,11 +115,14 @@ class WallFollowerNode(LifecycleNode):
         return super().on_configure(state)
 
     def on_activate(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Handles an activating transition.
+        """
+        Handle node activation when transitioning from inactive to active state.
 
         Args:
-            state: Current lifecycle state.
+            state: Current lifecycle state of the node
 
+        Returns:
+            TransitionCallbackReturn: Result of the activation transition
         """
         self.get_logger().info(f"Transitioning from '{state.label}' to 'active' state.")
 
@@ -115,19 +133,20 @@ class WallFollowerNode(LifecycleNode):
         odom_msg: Odometry,
         scan_msg: LaserScan,
         pose_msg: PoseStamped = PoseStamped(),
-    ):
-        """Subscriber callback. Executes a wall-following controller and publishes v and w commands.
+    ) -> None:
+        """
+        Process incoming sensor data and compute control commands for wall following.
 
-        Ceases to operate once the robot is localized.
+        This callback combines odometry, LiDAR scans, and optionally pose data to
+        determine appropriate velocity commands for wall following behavior.
+        The wall follower stops operating once the robot is localized.
 
         Args:
-            odom_msg: Message containing odometry measurements.
-            scan_msg: Message containing LiDAR readings.
-            pose_msg: Message containing the estimated robot pose.
-
+            odom_msg: Message containing odometry measurements
+            scan_msg: Message containing LiDAR readings
+            pose_msg: Optional message containing the estimated robot pose and localization status
         """
         # Logic to stop the wall follower when a path is received and to stop the wall follower when the robot is localized.
-        # self.get_logger().warn(f"[WF] localized={pose_msg.localized}, has_path={self._has_path}")
         if pose_msg.localized:
             return
 
@@ -137,29 +156,21 @@ class WallFollowerNode(LifecycleNode):
             self._stopped = True
             return
 
-        # 2) Si aún NO estamos localizados, seguimos wall‑following
-        
         z_v = odom_msg.twist.twist.linear.x
         z_w = odom_msg.twist.twist.angular.z
         v, w = self._wall_follower.compute_commands(scan_msg, z_v, z_w)
-        # self.get_logger().info(f"WF Commands: v = {v:.3f}, w = {w:+.3f}")
         self._publish_velocity_commands(v, w)
-        
-
-    # def _path_callback(self, path_msg: Path):
-
-    #     if path_msg.poses:
-    #         self.get_logger().info("Path received: deteniendo wall_follower.")
-    #         self._has_path = True
-    #         self._publish_velocity_commands(0.0, 0.0)
 
     def _publish_velocity_commands(self, v: float, w: float) -> None:
-        """Publishes velocity commands in a geometry_msgs.msg.TwistStamped message.
+        """
+        Publish velocity commands to control the robot.
+
+        Creates and publishes a TwistStamped message with linear and angular
+        velocity components.
 
         Args:
-            v: Linear velocity command [m/s].
-            w: Angular velocity command [rad/s].
-
+            v: Linear velocity command in meters per second
+            w: Angular velocity command in radians per second
         """
         msg = TwistStamped()
         msg.twist.linear.x = v
@@ -168,7 +179,16 @@ class WallFollowerNode(LifecycleNode):
         self._velocity_message.publish(msg)
 
 
-def main(args=None):
+def main(args=None) -> None:
+    """
+    Entry point for the wall follower node.
+
+    Initializes the ROS client library, creates and spins the node,
+    and handles shutdown.
+
+    Args:
+        args: Command line arguments passed to the ROS client library
+    """
     rclpy.init(args=args)
     wall_follower_node = WallFollowerNode()
 

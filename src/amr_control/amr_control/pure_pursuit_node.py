@@ -8,14 +8,22 @@ from nav_msgs.msg import Path
 import math
 import traceback
 from transforms3d.euler import quat2euler
-import time
 
 from amr_control.pure_pursuit import PurePursuit
 
 
 class PurePursuitNode(LifecycleNode):
-    def __init__(self):
-        """Pure pursuit node initializer."""
+    """
+    ROS2 Lifecycle Node implementing a Pure Pursuit path tracking controller.
+
+    This node subscribes to robot pose and path messages, computes appropriate
+    velocity commands using the pure pursuit algorithm, and publishes them.
+    """
+
+    def __init__(self) -> None:
+        """
+        Initialize the Pure Pursuit node with ROS parameters.
+        """
         super().__init__("pure_pursuit")
 
         # Parameters
@@ -23,11 +31,18 @@ class PurePursuitNode(LifecycleNode):
         self.declare_parameter("lookahead_distance", 0.2)
 
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Handles a configuring transition.
+        """
+        Configure the node when transitioning from unconfigured to inactive state.
+
+        Sets up subscribers, publishers, and initializes the pure pursuit controller
+        with parameters from the parameter server.
 
         Args:
-            state: Current lifecycle state.
+            state: Current lifecycle state of the node
 
+        Returns:
+            TransitionCallbackReturn: SUCCESS if configuration completes successfully,
+                                     ERROR otherwise
         """
         self.get_logger().info(
             f"Transitioning from '{state.label}' to 'inactive' state."
@@ -63,24 +78,29 @@ class PurePursuitNode(LifecycleNode):
         return super().on_configure(state)
 
     def on_activate(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Handles an activating transition.
+        """
+        Handle node activation when transitioning from inactive to active state.
 
         Args:
-            state: Current lifecycle state.
+            state: Current lifecycle state of the node
 
+        Returns:
+            TransitionCallbackReturn: Result of the activation transition
         """
         self.get_logger().info(f"Transitioning from '{state.label}' to 'active' state.")
 
         return super().on_activate(state)
 
-    def _compute_commands_callback(self, pose_msg: PoseStamped):
-        """Subscriber callback. Executes a pure pursuit controller and publishes v and w commands.
+    def _compute_commands_callback(self, pose_msg: PoseStamped) -> None:
+        """
+        Process incoming pose messages and compute control commands.
 
-        Starts to operate once the robot is localized.
+        This callback extracts the robot pose from the message, computes appropriate
+        velocity commands using the pure pursuit algorithm, and publishes them.
+        Operation starts only when the robot is properly localized.
 
         Args:
-            pose_msg: Message containing the estimated robot pose.
-
+            pose_msg: Message containing the estimated robot pose and localization status
         """
         if pose_msg.localized:
             # Parse pose
@@ -100,25 +120,30 @@ class PurePursuitNode(LifecycleNode):
             # Publish
             self._publish_velocity_commands(v, w)
 
-    def _path_callback(self, path_msg: Path):
-        """Subscriber callback. Saves the path the pure pursuit controller has to follow.
+    def _path_callback(self, path_msg: Path) -> None:
+        """
+        Process incoming path messages for the pure pursuit controller.
+
+        Extracts position data from the path message and updates the
+        controller's internal path representation.
 
         Args:
-            path_msg: Message containing the (smoothed) path.
-
+            path_msg: Message containing waypoints that form the path to follow
         """
-        # TODO: 4.8. Complete the function body with your code (i.e., replace the pass statement).
         path = [(pose.pose.position.x, pose.pose.position.y) for pose in path_msg.poses]
         self._pure_pursuit._path = path
         self._pure_pursuit._prepared = False
 
     def _publish_velocity_commands(self, v: float, w: float) -> None:
-        """Publishes velocity commands in a geometry_msgs.msg.TwistStamped message.
+        """
+        Publish velocity commands to control the robot.
+
+        Creates and publishes a TwistStamped message with linear and angular
+        velocity components.
 
         Args:
-            v: Linear velocity command [m/s].
-            w: Angular velocity command [rad/s].
-
+            v: Linear velocity command in meters per second
+            w: Angular velocity command in radians per second
         """
         msg = TwistStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
@@ -127,7 +152,16 @@ class PurePursuitNode(LifecycleNode):
         self._publisher.publish(msg)
 
 
-def main(args=None):
+def main(args=None) -> None:
+    """
+    Entry point for the pure pursuit node.
+
+    Initializes the ROS client library, creates and spins the node,
+    and handles shutdown.
+
+    Args:
+        args: Command line arguments passed to the ROS client library
+    """
     rclpy.init(args=args)
     pure_pursuit_node = PurePursuitNode()
 

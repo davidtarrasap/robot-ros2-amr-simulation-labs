@@ -9,27 +9,6 @@ def generate_launch_description():
     start = (0.2, -0.6, math.radians(90))
     goal = (-0.6, 1.0)
 
-    # particle_filter_node = LifecycleNode(
-    #     package="amr_localization",
-    #     executable="particle_filter",
-    #     name="particle_filter",
-    #     namespace="",
-    #     output="screen",
-    #     arguments=["--ros-args", "--log-level", "WARN"],
-    #     parameters=[
-    #         {
-    #             "enable_plot": False,
-    #             "global_localization": True,
-    #             "particles_uniform": 1000,
-    #             "particles_estimate": 500,
-    #             "sigma_v": 0.05,
-    #             "sigma_w": 0.1,
-    #             "sigma_z": 0.2,
-    #             "world": world,
-    #         }
-    #     ],
-    # )
-
     localization_node = LifecycleNode(
         package="amr_localization",
         executable="localization",
@@ -65,7 +44,7 @@ def generate_launch_description():
                 "goal": goal,
                 "grid_size": 0.1,
                 "node_count": 250,
-                "obstacle_safety_distance": 0.12,
+                "obstacle_safety_distance": 0.15,
                 "smoothing_additional_points": 3,
                 "smoothing_data_weight": 0.1,
                 "smoothing_smooth_weight": 0.25,
@@ -92,7 +71,7 @@ def generate_launch_description():
         namespace="",
         output="screen",
         arguments=["--ros-args", "--log-level", "WARN"],
-        parameters=[{"lookahead_distance": 0.15}],
+        parameters=[{"lookahead_distance": 0.2}],
     )
 
     coppeliasim_node = LifecycleNode(
@@ -120,7 +99,6 @@ def generate_launch_description():
         parameters=[
             {
                 "node_startup_order": (
-                    # "particle_filter",
                     "localization",
                     "probabilistic_roadmap",
                     "wall_follower",
@@ -133,7 +111,6 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            # particle_filter_node,
             localization_node,
             probabilistic_roadmap_node,
             wall_follower_node,
