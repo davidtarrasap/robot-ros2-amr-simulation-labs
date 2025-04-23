@@ -12,7 +12,12 @@ from shapely.geometry.polygon import Polygon, LineString
 
 
 class Map:
-    """Class to perform operations on metric maps."""
+    """
+    Class to perform operations on metric maps for robot navigation and localization.
+    
+    This class handles map loading, collision detection, region management, and visualization.
+    It implements various optimizations for efficient ray casting and collision detection.
+    """
 
     _instance = None
     _initialized = False
@@ -20,22 +25,24 @@ class Map:
     @classmethod
     def get_instance(
         cls,
-        json_file=None,
-        sensor_range=None,
-        sensor_range_min=0.0,
-        safety_distance=0.0,
-        use_regions=True,
-        compiled_intersect=True,
+        json_file: str = None,
+        sensor_range: float = None,
+        sensor_range_min: float = 0.0,
+        safety_distance: float = 0.0,
+        use_regions: bool = True,
+        compiled_intersect: bool = True,
     ):
-        """Get or create the Map singleton instance.
-
+        """
+        Get or create the Map singleton instance.
+        
         Args:
             json_file: Path to map file, required on first call
-            sensor_range: Sensor range in meters, required on first call
-            safety_distance: Buffer distance for obstacles
-            use_regions: Whether to use region optimization
-            compiled_intersect: Whether to use compiled intersection code
-
+            sensor_range: Maximum sensor range in meters, required on first call
+            sensor_range_min: Minimum sensor range in meters
+            safety_distance: Buffer distance for obstacles in meters
+            use_regions: Whether to use region optimization for ray casting
+            compiled_intersect: Whether to use compiled intersection code for performance
+            
         Returns:
             The singleton Map instance
         """
@@ -63,15 +70,16 @@ class Map:
         use_regions: bool = True,
         compiled_intersect: bool = True,
     ):
-        """Map class initializer.
-
+        """
+        Initialize the Map object.
+        
         Args:
-            json_file: Coordinates of the external boundary and the internal hole vertices.
-            sensor_range: Sensor measurement range [m].
-            safety_distance: Minimum separation distance the robot should keep with the walls [m].
-            use_regions: Split the map in regions to reduce the number of comparisons.
-            compiled_intersect: Use compiled intersect library for increased performance.
-
+            json_file: Path to JSON file with map definition
+            sensor_range: Maximum sensor measurement range in meters
+            sensor_range_min: Minimum sensor measurement range in meters
+            safety_distance: Minimum separation distance between robot and walls in meters
+            use_regions: Whether to split the map into regions for optimization
+            compiled_intersect: Whether to use compiled C library for intersection calculations
         """
         # Skip initialization if already done
         if Map._initialized:
@@ -150,18 +158,33 @@ class Map:
         Map._initialized = True
 
     def bounds(self) -> tuple[float, float, float, float]:
-        """Coordinates of a bounding box that contains the map.
-
+        """
+        Get coordinates of a bounding box that contains the map.
+        
         Returns:
-            x_min: Bottom left corner x coordinate [m].
-            y_min: Bottom left corner y coordinate [m].
-            x_max: Top right corner x coordinate [m].
-            y_max: Top right corner y coordinate [m].
-
+            tuple containing:
+                x_min: Bottom left corner x coordinate in meters
+                y_min: Bottom left corner y coordinate in meters
+                x_max: Top right corner x coordinate in meters 
+                y_max: Top right corner y coordinate in meters
         """
         return self._map_polygon.bounds
 
-    def check_collision(self, segment, compute_distance=False):
+    def check_collision(self, segment: list[tuple[float, float]], compute_distance: bool = False) -> tuple[tuple[float, float], float]:
+        """
+        Check if a line segment intersects with any map segment.
+        
+        Uses optimized C implementation for high performance.
+        
+        Args:
+            segment: Line segment defined by [(x1, y1), (x2, y2)]
+            compute_distance: Whether to compute the distance to intersection
+            
+        Returns:
+            tuple containing:
+                tuple[float, float]: Intersection point coordinates, or empty list if no intersection
+                float: Distance to intersection, or NaN if no intersection
+        """
         x0, y0 = segment[0]
         x1, y1 = segment[1]
         # prepare output holders
@@ -179,14 +202,17 @@ class Map:
         return (xi.value, yi.value), dist
 
     def contains(self, point: tuple[float, float]) -> bool:
-        """Determines whether a point is within the map limits.
-
+        """
+        Determine whether a point is within the map limits.
+        
+        Checks if the point is inside the map boundaries and outside any obstacles,
+        respecting the safety distance.
+        
         Args:
-            point: (x, y) coordinates to check.
-
+            point: (x, y) coordinates to check in meters
+            
         Returns:
-            bool: True if the point is inside the map; False otherwise.
-
+            True if the point is inside the safe area of the map; False otherwise
         """
         x_min, y_min, x_max, y_max = self._map_polygon.bounds
         if not (x_min < point[0] < x_max and y_min < point[1] < y_max):
@@ -196,14 +222,14 @@ class Map:
         return self._safe_map_polygon.contains(pt)
 
     def crosses(self, segment: list[tuple[float, float]]) -> bool:
-        """Determines whether a segment intersects with a wall in the safe environment.
-
+        """
+        Determine whether a segment intersects with a wall in the safe environment.
+        
         Args:
-            segment: List with two tuples indicating the start and end coordinates [(start), (end)].
-
+            segment: Line segment as [(x1, y1), (x2, y2)] in meters
+            
         Returns:
-            bool: True if the segment intersects with a wall; False otherwise.
-
+            True if the segment intersects with a wall; False otherwise
         """
         line = LineString(segment)
 
@@ -211,23 +237,24 @@ class Map:
 
     @property
     def grid_map(self) -> np.ndarray:
-        """Grid map getter.
-
+        """
+        Get the grid representation of the map.
+        
         Returns:
-            A 2D matrix containing 1 in cells with obstacles and 0 elsewhere. None if not available.
-
+            A 2D matrix containing 1 in cells with obstacles and 0 elsewhere,
+            or None if a grid map is not available
         """
         return self._grid_map
 
-    def plot(self, axes):
-        """Draws the map.
-
+    def plot(self, axes: plt.Axes) -> plt.Axes:
+        """
+        Draw the map on the provided matplotlib axes.
+        
         Args:
-            axes: Figure axes.
-
+            axes: Figure axes to draw on
+            
         Returns:
-            axes: Modified axes.
-
+            Modified axes with map visualization
         """
         x_min, y_min, x_max, y_max = self.bounds()
 
@@ -294,17 +321,17 @@ class Map:
         figure_size: tuple[float, float] = (7, 7),
         save_figure: bool = False,
         save_dir: str = "maps",
-    ):
-        """Displays the map in a figure.
-
+    ) -> None:
+        """
+        Display the map in a figure window.
+        
         Args:
-            title: Plot title.
-            figure_number: Any existing figure with the same value will be overwritten.
-            block: True to stop program execution until the figure window is closed.
-            figure_size: Figure window dimensions.
-            save_figure: True to save figure to a .png file.
-            save_dir: Image save directory.
-
+            title: Plot title
+            figure_number: Figure identifier (any existing figure with the same number will be overwritten)
+            block: True to stop program execution until the figure window is closed
+            figure_size: Figure dimensions in inches (width, height)
+            save_figure: True to save the figure as a PNG file
+            save_dir: Directory where to save the image
         """
         figure, axes = plt.subplots(1, 1, figsize=figure_size, num=figure_number)
         axes = self.plot(axes)
@@ -334,17 +361,20 @@ class Map:
         figure_size: tuple[float, float] = (7, 7),
         save_figure: bool = False,
         save_dir: str = "maps",
-    ):
-        """Displays the map segments that belong to each region.
-
+    ) -> None:
+        """
+        Display the map segments that belong to each region.
+        
+        Creates a grid of subplots showing the optimized region-based representation
+        of the map, with visible segments for each region highlighted.
+        
         Args:
-            title: Plot title.
-            figure_number: Any existing figure with the same value will be overwritten.
-            block: True to stop program execution until the figure window is closed.
-            figure_size: Figure window dimensions.
-            save_figure: True to save figure to a .png file.
-            save_dir: Image save directory.
-
+            title: Plot title
+            figure_number: Figure identifier (any existing figure with the same number will be overwritten)
+            block: True to stop program execution until the figure window is closed
+            figure_size: Figure dimensions in inches (width, height)
+            save_figure: True to save the figure as a PNG file
+            save_dir: Directory where to save the image
         """
         x_min, y_min, x_max, y_max = self.bounds()
         rows, cols = self._region_segments.shape
@@ -436,10 +466,11 @@ class Map:
             figure.savefig(file_path)
 
     def _init_intersect(self) -> ct.CDLL:
-        """Loads a C library to compute intersections faster.
-
+        """
+        Load the C library for faster intersection calculations.
+        
         Returns:
-            intersect: An object to call functions in the library.
+            CDLL object to call functions in the compiled library
         """
         library_names = {
             "Windows": "libintersect.dll",
@@ -470,12 +501,14 @@ class Map:
         return intersect
 
     def _init_regions(self) -> np.ndarray:
-        """Divides the map in 1x1 m squares and finds the potentially visible segments.
-
-        This function can be further improved by considering occlusions.
-
+        """
+        Divide the map into 1x1 m squares and find potentially visible segments.
+        
+        This optimization reduces the number of segments considered for each LiDAR ray,
+        improving performance for ray casting operations.
+        
         Returns:
-            region_segments: A 2D matrix that contains the segments for each region.
+            2D array containing the list of segments visible from each region
         """
         # Obtain map dimensions
         x_min, y_min, x_max, y_max = self.bounds()
@@ -505,14 +538,14 @@ class Map:
         return region_segments
 
     def _xy_to_rc(self, xy: tuple[float, float]) -> tuple[int, int]:
-        """Converts (x, y) coordinates of a metric map to (row, col) coordinates of a grid map.
-
+        """
+        Convert (x,y) coordinates of a metric map to (row,col) coordinates of a grid map.
+        
         Args:
-            xy: (x, y) [m].
-
+            xy: Position as (x,y) in meters
+            
         Returns:
-            rc: (row, col) starting from (0, 0) at the top left corner.
-
+            Grid coordinates as (row,col) with (0,0) at the top left corner
         """
         x = math.floor(xy[0])
         y = math.ceil(xy[1])
@@ -522,11 +555,12 @@ class Map:
 
         return row, col
 
-    def get_corners(self):
-        """Extract all corners from the map polygon.
-
+    def get_corners(self) -> list[tuple[float, float]]:
+        """
+        Extract all corners from the map polygon.
+        
         Returns:
-            list: List of (x, y) tuples representing all corners of the map
+            List of (x,y) tuples representing all corners of the map
         """
         corners = []
 
@@ -541,14 +575,18 @@ class Map:
 
         return corners
 
-    def sense(self, particle: tuple[float, float, float], n_rays=8) -> list[float]:
-        """Obtains the predicted measurement of every LiDAR ray given the robot's pose.
-
+    def sense(self, particle: tuple[float, float, float], n_rays: int = 8) -> list[float]:
+        """
+        Obtain the predicted measurement for each LiDAR ray given the robot's pose.
+        
+        Simulates LiDAR readings by calculating ray intersection distances with map walls.
+        
         Args:
-            particle: Particle pose (x, y, theta) [m, m, rad].
-
-        Returns: List of predicted measurements; nan if a sensor is out of range.
-
+            particle: Robot pose as (x, y, theta) in [m, m, rad]
+            n_rays: Number of rays to simulate around the robot
+            
+        Returns:
+            List of predicted distances; minimum range value if a sensor is out of range
         """
         z_hat: list[float] = []
         lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
@@ -562,21 +600,19 @@ class Map:
     def _lidar_rays(
         self,
         pose: tuple[float, float, float],
-        indices: tuple[float],
+        indices: tuple[int],
         degree_increment: float = 1.5,
     ) -> list[list[tuple[float, float]]]:
-        """Determines the simulated LiDAR ray segments for a given robot pose.
-
+        """
+        Determine the simulated LiDAR ray segments for a given robot pose.
+        
         Args:
-            pose: Robot pose (x, y, theta) in [m] and [rad].
-            indices: Rays of interest in counterclockwise order (0 for to the forward-facing ray).
-            degree_increment: Angle difference of the sensor between contiguous rays [degrees].
-
-        Returns: Ray segments. Format:
-                 [[(x0_start, y0_start), (x0_end, y0_end)],
-                  [(x1_start, y1_start), (x1_end, y1_end)],
-                  ...]
-
+            pose: Robot pose (x, y, theta) in [m] and [rad]
+            indices: Ray indices of interest in counterclockwise order (0 for the forward-facing ray)
+            degree_increment: Angular separation between consecutive rays in degrees
+            
+        Returns:
+            List of ray segments, each defined as [(x_start, y_start), (x_end, y_end)]
         """
         x, y, theta = pose
         # use math for scalars (faster than np.cos/sin on scalars)

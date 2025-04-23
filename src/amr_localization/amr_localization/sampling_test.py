@@ -74,17 +74,6 @@ class LikelihoodMeasurement:
             float: Probability.
 
         """
-        # probability = 0.0
-
-        # TODO: 3.8. Complete the missing function body with your code.
-        # measurements = [
-        #     (
-        #         self._sensor_range_min - 0.01
-        #         if np.isnan(i) or i < self._sensor_range_min
-        #         else i
-        #     )
-        #     for i in measurements
-        # ]
         pose_measurements = np.array(self._map.sense(pose))
         # Vectorized calculation of log probabilities
         diff_squared = np.square(self._initial_measurement - pose_measurements)

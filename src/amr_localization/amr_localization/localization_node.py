@@ -22,17 +22,22 @@ from transforms3d.euler import euler2quat
 from amr_localization.particle_filter import ParticleFilter
 from amr_localization.extended_kalman_filter import EKF
 
-import cProfile
-import pstats
-import io
-
-# Create profilers as class variables
-# profilers = {"motion": cProfile.Profile(), "measurement": cProfile.Profile()}
-
 
 class LocalizationNode(LifecycleNode):
-    def __init__(self):
-        """Particle filter node initializer."""
+    """
+    ROS2 Lifecycle Node that implements robot localization using particle filter and EKF.
+
+    This node subscribes to odometry and laser scan data, processes them using either
+    a Particle Filter (for global localization) or an EKF (for pose tracking when localized),
+    and publishes the estimated robot pose.
+    """
+
+    def __init__(self) -> None:
+        """
+        Initialize the localization node with default parameters.
+
+        Declares all the ROS parameters needed for the localization algorithms.
+        """
         super().__init__("particle_filter")
 
         # Parameters
@@ -50,11 +55,18 @@ class LocalizationNode(LifecycleNode):
         self.declare_parameter("world", "lab03")
 
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Handles a configuring transition.
+        """
+        Configure the node when transitioning from unconfigured to inactive state.
+
+        Retrieves parameters, initializes localization modules (Particle Filter and EKF),
+        and sets up publishers and subscribers.
 
         Args:
-            state: Current lifecycle state.
+            state: Current lifecycle state of the node
 
+        Returns:
+            TransitionCallbackReturn: SUCCESS if configuration completes successfully,
+                                     ERROR otherwise
         """
         self.get_logger().info(
             f"Transitioning from '{state.label}' to 'inactive' state."
@@ -134,8 +146,6 @@ class LocalizationNode(LifecycleNode):
                 self._particle_filter.show("Initialization", save_figure=True)
 
             # Publishers
-            # TODO: 3.1. Create the /pose publisher (PoseStamped message).
-
             self._pose_publisher = self.create_publisher(PoseStamped, "pose", 10)
 
             # Subscribers
@@ -168,25 +178,31 @@ class LocalizationNode(LifecycleNode):
         return super().on_configure(state)
 
     def on_activate(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Handles an activating transition.
+        """
+        Handle node activation when transitioning from inactive to active state.
 
         Args:
-            state: Current lifecycle state.
+            state: Current lifecycle state of the node
 
+        Returns:
+            TransitionCallbackReturn: Result of the activation transition
         """
         self.get_logger().info(f"Transitioning from '{state.label}' to 'active' state.")
 
         return super().on_activate(state)
 
-    def _compute_pose_callback(self, odom_msg: Odometry, scan_msg: LaserScan):
-        """Subscriber callback. Executes a particle filter and publishes (x, y, theta) estimates.
+    def _compute_pose_callback(self, odom_msg: Odometry, scan_msg: LaserScan) -> None:
+        """
+        Process synchronized odometry and laser scan messages to estimate robot pose.
+
+        This callback extracts measurements from incoming messages, executes motion and
+        measurement update steps of the active localization module, and publishes the
+        resulting pose estimate.
 
         Args:
-            odom_msg: Message containing odometry measurements.
-            scan_msg: Message containing LiDAR sensor readings.
-
+            odom_msg: Message containing odometry measurements
+            scan_msg: Message containing LiDAR sensor readings
         """
-        
         # Parse measurements
         z_v: float = odom_msg.twist.twist.linear.x
         z_w: float = odom_msg.twist.twist.angular.z
@@ -203,22 +219,26 @@ class LocalizationNode(LifecycleNode):
     def _execute_measurement_step(
         self, z_us: list[float]
     ) -> tuple[float, float, float]:
-        """Executes and monitors the measurement step (sense) of the particle filter.
+        """
+        Execute and monitor the measurement update (correction) step of the localization module.
+
+        This method performs the correction step at a lower frequency than the motion update to
+        save computational resources. It also manages the transition between the Particle Filter
+        and EKF based on localization status.
 
         Args:
-            z_us: Distance from every ultrasonic sensor to the closest obstacle [m].
+            z_us: LiDAR measurements as list of distances in meters
 
         Returns:
-            Pose estimate (x_h, y_h, theta_h) [m, m, rad]; inf if cannot be computed.
+            tuple containing pose estimate (x, y, theta) in [m, m, rad];
+            contains infinity values if a valid pose cannot be computed
         """
         pose = (float("inf"), float("inf"), float("inf"))
 
         if self._localized or not self._steps % self._steps_btw_sense_updates:
-            # profilers["measurement"].enable()
             start_time = time.perf_counter()
             self._localized, pose = self._active_localization_module.correct(z_us)
             sense_time = time.perf_counter() - start_time
-            # profilers["measurement"].disable()
 
             self.get_logger().info(f"Sense step time: {sense_time:6.3f} s")
 
@@ -240,18 +260,20 @@ class LocalizationNode(LifecycleNode):
 
         return pose
 
-    def _execute_motion_step(self, z_v: float, z_w: float):
-        """Executes and monitors the motion step (move) of the particle filter.
+    def _execute_motion_step(self, z_v: float, z_w: float) -> None:
+        """
+        Execute and monitor the motion update (prediction) step of the localization module.
+
+        Updates the robot state estimate using the motion model and control inputs.
+        Optionally displays and logs performance metrics.
 
         Args:
-            z_v: Odometric estimate of the linear velocity of the robot center [m/s].
-            z_w: Odometric estimate of the angular velocity of the robot center [rad/s].
+            z_v: Measured linear velocity in meters per second
+            z_w: Measured angular velocity in radians per second
         """
-        # profilers["motion"].enable()
         start_time = time.perf_counter()
         self._active_localization_module.move(z_v, z_w)
         move_time = time.perf_counter() - start_time
-        # profilers["motion"].disable()
 
         self.get_logger().info(f"Move step time: {move_time:7.3f} s")
 
@@ -259,15 +281,17 @@ class LocalizationNode(LifecycleNode):
             self._active_localization_module.show("Move", save_figure=True)
 
     def _publish_pose_estimate(self, x_h: float, y_h: float, theta_h: float) -> None:
-        """Publishes the robot's pose estimate in a custom amr_msgs.msg.PoseStamped message.
+        """
+        Publish the robot's pose estimate as a PoseStamped message.
+
+        Creates and publishes a message containing the estimated pose and localization status.
+        If the robot is not localized, only sets the status flag without valid pose data.
 
         Args:
-            x_h: x coordinate estimate [m].
-            y_h: y coordinate estimate [m].
-            theta_h: Heading estimate [rad].
-
+            x_h: Estimated x-coordinate in meters
+            y_h: Estimated y-coordinate in meters
+            theta_h: Estimated heading in radians
         """
-        # TODO: 3.2. Complete the function body with your code (i.e., replace the pass statement).
         msg = PoseStamped()
         msg.localized = self._localized
 
@@ -284,7 +308,16 @@ class LocalizationNode(LifecycleNode):
         self._pose_publisher.publish(msg)
 
 
-def main(args=None):
+def main(args=None) -> None:
+    """
+    Entry point for the localization node.
+
+    Initializes the ROS client library, creates and spins the node,
+    and handles shutdown.
+
+    Args:
+        args: Command line arguments passed to the ROS client library
+    """
     rclpy.init(args=args)
     localization_node = LocalizationNode()
 
@@ -292,18 +325,6 @@ def main(args=None):
         rclpy.spin(localization_node)
     except KeyboardInterrupt:
         pass
-
-    # print("\n--- Motion Step Profiling Results ---")
-    # s = io.StringIO()
-    # ps = pstats.Stats(profilers["motion"], stream=s).sort_stats("cumulative")
-    # ps.print_stats(20)  # Print top 20 functions by cumulative time
-    # rclpy.logging.get_logger("PROFILING").warn(s.getvalue())
-
-    # print("\n--- Measurement Step Profiling Results ---")
-    # s = io.StringIO()
-    # ps = pstats.Stats(profilers["measurement"], stream=s).sort_stats("cumulative")
-    # ps.print_stats(20)  # Print top 20 functions by cumulative time
-    # rclpy.logging.get_logger("PROFILING").warn(s.getvalue())
 
     localization_node.destroy_node()
     rclpy.try_shutdown()

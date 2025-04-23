@@ -1,6 +1,5 @@
 from amr_localization.localization_module import LocalizationModule
 import numpy as np
-from amr_localization.corner_finder import CornerFinder
 from amr_localization.maps import Map
 import matplotlib.pyplot as plt
 import os
@@ -10,6 +9,14 @@ from matplotlib.patches import Ellipse
 
 
 class EKF(LocalizationModule):
+    """
+    Extended Kalman Filter implementation for robot localization.
+    
+    This class implements the EKF algorithm for robot localization using LiDAR sensor data.
+    It maintains and updates the robot's position estimate and uncertainty represented
+    as a covariance matrix.
+    """
+
     def __init__(
         self,
         dt: float,
@@ -30,6 +37,20 @@ class EKF(LocalizationModule):
             float("nan"),
         ),
     ):
+        """
+        Initialize the Extended Kalman Filter.
+        
+        Args:
+            dt: Time step in seconds
+            map_path: Path to the map file
+            sigma_v: Standard deviation of linear velocity noise
+            sigma_w: Standard deviation of angular velocity noise
+            sigma_z: Standard deviation of sensor measurement noise
+            sensor_range_max: Maximum sensing range in meters
+            sensor_range_min: Minimum sensing range in meters
+            initial_pose: Initial robot pose as (x, y, theta) in [m, m, rad]
+            initial_pose_sigma: Initial pose uncertainty as (σx, σy, σθ) in [m, m, rad]
+        """
         super().__init__()
         self._pose = initial_pose
         self.dt = dt
@@ -47,7 +68,6 @@ class EKF(LocalizationModule):
             ]
         )
         self._earlier_timestamp = None
-        self._corner_finder = CornerFinder()
         self._map = Map.get_instance(
             map_path,
             self._sensor_range_max,
@@ -65,16 +85,26 @@ class EKF(LocalizationModule):
         self._window = 3
         self._iteration = 0
 
-    def set_initial_pose(self, initial_pose):
+    def set_initial_pose(self, initial_pose: tuple[float, float, float]) -> None:
+        """
+        Set the initial pose of the robot.
+        
+        Args:
+            initial_pose: Initial robot pose as (x, y, theta) in [m, m, rad]
+        """
         self._pose = initial_pose
 
-    def move(self, z_v, z_w):
-        # if self._earlier_timestamp is not None:
-        #     rclpy.logging.get_logger("Lidar").warn(
-        #         f"Time difference: {self.dt} seconds, {self._earlier_timestamp} -> {datetime.datetime.now() - self._earlier_timestamp}"
-        #     )
-        # self._earlier_timestamp = datetime.datetime.now()
-        # Implement the motion model of the EKF
+    def move(self, z_v: float, z_w: float) -> None:
+        """
+        Execute the prediction step of the EKF.
+        
+        Updates the robot's state estimate based on motion model and control inputs,
+        and increases the state uncertainty according to the process noise model.
+        
+        Args:
+            z_v: Measured linear velocity in m/s
+            z_w: Measured angular velocity in rad/s
+        """
         self._iteration += 1
 
         if any(np.isnan(p) for p in self._pose):
@@ -128,7 +158,23 @@ class EKF(LocalizationModule):
         # Update state
         self._pose = (x_new, y_new, theta_new)
 
-    def correct(self, z):
+    def correct(self, z: list[float]) -> tuple[bool, tuple[float, float, float]]:
+        """
+        Execute the correction step of the EKF using LiDAR measurements.
+        
+        This method:
+        1. Predicts expected measurements based on current pose estimate
+        2. Extracts line features from both measured and predicted scans
+        3. Associates and corrects pose using identified features
+        
+        Args:
+            z: LiDAR measurements as list of distances
+            
+        Returns:
+            tuple containing:
+                bool: Success status of the correction
+                tuple[float, float, float]: Updated robot pose (x, y, theta)
+        """
         # Only correct every 4th iteration
         if self._iteration % 2 != 0:
             return True, self._pose
@@ -154,9 +200,6 @@ class EKF(LocalizationModule):
         for i in range(
             0, self._lidar_length, max(1, self._lidar_length // self._npoints)
         ):
-            # pred = np.array(self._sense(self._pose))
-            # x_cart_s, y_cart_s = self.pol2cart(pred, angles)
-            # points_simulated = np.vstack((x_cart_s, y_cart_s)).T
             # Pick a small window around ray i
             idxs = [
                 (i + j) % self._lidar_length
@@ -197,7 +240,7 @@ class EKF(LocalizationModule):
             cos_t = np.cos(theta)
             sin_t = np.sin(theta)
 
-            # correct Jacobian of polar‐measurement wrt (x,y,θ)
+            # Jacobian of polar measurement wrt (x,y,θ)
             dr_dx = (-x_m * cos_t + y_m * sin_t) / r_hat
             dr_dy = -(x_m * sin_t + y_m * cos_t) / r_hat
             dr_dth = 0
@@ -227,96 +270,40 @@ class EKF(LocalizationModule):
 
             # Ensure positive definiteness
             self._pose_sigma = (self._pose_sigma + self._pose_sigma.T) / 2
-            # points_simulated = self.inverse_translate(points_simulated, *tuple(change))
             feature_count += 1
             if feature_count >= self._npoints:
                 break
 
-        # Visualization
-        # if self.markers:
-        #     self._plot_markers(self.markers, points_measured)
-
         return True, self._pose
 
-    def _plot_markers(self, markers, scan):
-
+    def _plot_markers(self, markers: list[tuple[float, float]], scan: np.ndarray) -> None:
+        """
+        Visualize detected markers and scan points.
+        
+        Args:
+            markers: List of marker points
+            scan: Scan points as an array of shape (n, 2)
+        """
         plt.clf()
         plt.plot(*zip(*scan), "bo", markersize=2, label="Scan")
         plt.plot(*zip(*markers[::2]), "go", label="markers meas")
         plt.plot(*zip(*markers[1::2]), "ro", label="markers pred")
-        # plt.plot(*zip(*self.selected_points[::2]), "yo", label="selected points meas")
-        # plt.plot(*zip(*self.selected_points[1::2]), "co", label="selected points pred")
-        # Add this to visualize the full fitted lines
-        # for i in range(0, len(markers), 2):
-        #     # Plot extended line through the marker point
-
-        #     if i < len(self.fitted_lines):
-        #         if self.fitted_lines[i] is not None:
-        #             m, b = self.fitted_lines[i]
-        #             x_vals = np.array([-2, 2])  # Range for x values
-        #             y_vals = m * x_vals + b  # Calculate corresponding y values
-        #             plt.plot(x_vals, y_vals, "g--", alpha=0.5)  # Plot line
         plt.axis("equal")
         plt.xlim(-2, 2)
         plt.ylim(-2, 2)
         plt.pause(0.0001)
 
-    # def _sense(self, particle: tuple[float, float, float]) -> list[float]:
-    #     """Obtains the predicted measurement of every LiDAR ray given the robot's pose.
-
-    #     Args:
-    #         particle: Particle pose (x, y, theta) [m, m, rad].
-
-    #     Returns: List of predicted measurements; nan if a sensor is out of range.
-
-    #     """
-    #     z_hat: list[float] = []
-    #     n_rays: int = 240
-    #     lidar_rays = self._lidar_rays(particle, tuple(range(n_rays)), 360 / n_rays)
-    #     z_hat = [
-    #         self._map.check_collision(lidar_ray, compute_distance=True)[1]
-    #         for lidar_ray in lidar_rays
-    #     ]
-    #     z_hat = [(self._sensor_range_min - 0.01 if np.isnan(i) else i) for i in z_hat]
-    #     # rclpy.logging.get_logger("Lidar").warn(f"z_hat: {z_hat}")
-    #     return z_hat
-
-    # def _lidar_rays(
-    #     self,
-    #     pose: tuple[float, float, float],
-    #     indices: tuple[float],
-    #     degree_increment: float = 1.5,
-    # ) -> list[list[tuple[float, float]]]:
-    #     """Determines the simulated LiDAR ray segments for a given robot pose.
-
-    #     Args:
-    #         pose: Robot pose (x, y, theta) in [m] and [rad].
-    #         indices: Rays of interest in counterclockwise order (0 for to the forward-facing ray).
-    #         degree_increment: Angle difference of the sensor between contiguous rays [degrees].
-
-    #     Returns: Ray segments. Format:
-    #              [[(x0_start, y0_start), (x0_end, y0_end)],
-    #               [(x1_start, y1_start), (x1_end, y1_end)],
-    #               ...]
-
-    #     """
-    #     x, y, theta = pose
-
-    #     # Convert the sensor origin to world coordinates
-    #     x_start = x - 0.035 * np.cos(theta)
-    #     y_start = y - 0.035 * np.sin(theta)
-
-    #     rays = []
-
-    #     for index in indices:
-    #         ray_angle = np.radians(degree_increment * index)
-    #         x_end = x_start + self._sensor_range_max * np.cos(theta + ray_angle)
-    #         y_end = y_start + self._sensor_range_max * np.sin(theta + ray_angle)
-    #         rays.append([(x_start, y_start), (x_end, y_end)])
-
-    #     return rays
-
-    def _fit_line(self, points):
+    def _fit_line(self, points: np.ndarray) -> tuple[float, float]:
+        """
+        Fit a line to a set of points using least squares.
+        
+        Args:
+            points: Array of points with shape (n, 2)
+            
+        Returns:
+            tuple containing line parameters (slope, intercept),
+            or None if points aren't sufficiently collinear
+        """
         if not self._check_collinearity(points):
             return None
         else:
@@ -329,8 +316,17 @@ class EKF(LocalizationModule):
 
             return m, b
 
-    def _check_collinearity(self, points, threshold=0.001):
-        """Check if points are approximately collinear"""
+    def _check_collinearity(self, points: np.ndarray, threshold: float = 0.001) -> bool:
+        """
+        Check if a set of points are approximately collinear.
+        
+        Args:
+            points: Array of points with shape (n, 2)
+            threshold: Maximum average distance for points to be considered collinear
+            
+        Returns:
+            True if points are approximately collinear, False otherwise
+        """
         if len(points) < 3:
             return True
 
@@ -365,18 +361,17 @@ class EKF(LocalizationModule):
         block: bool = False,
         save_figure: bool = False,
         save_dir: str = "images",
-    ):
-        """Displays the current particle set on the map.
-
+    ) -> None:
+        """
+        Display and/or save the current EKF state visualization.
+        
         Args:
-            title: Plot title.
-            orientation: Draw particle orientation.
-            display: True to open a window to visualize the particle filter evolution in real-time.
-                Time consuming. Does not work inside a container unless the screen is forwarded.
-            block: True to stop program execution until the figure window is closed.
-            save_figure: True to save figure to a .png file.
-            save_dir: Image save directory.
-
+            title: Plot title
+            orientation: Whether to draw robot orientation
+            display: True to visualize in real-time (may be slow)
+            block: True to stop program execution until window is closed
+            save_figure: True to save visualization to a file
+            save_dir: Directory to save images in
         """
         figure = self._figure
         axes = self._axes
@@ -406,24 +401,21 @@ class EKF(LocalizationModule):
             file_path = os.path.join(save_path, file_name)
             figure.savefig(file_path)
 
-    def plot(self, axes, orientation=True):
-        """Plot the current pose and covariance ellipse.
-
+    def plot(self, axes: plt.Axes, orientation: bool = True) -> plt.Axes:
+        """
+        Plot the current pose and covariance ellipse on given axes.
+        
         Args:
-            axes: Matplotlib axes to plot on.
-            orientation: Draw particle orientation.
-
+            axes: Matplotlib axes to plot on
+            orientation: Whether to draw robot orientation
+            
         Returns:
-            Matplotlib axes with the plot.
-
+            Updated matplotlib axes
         """
         if any(np.isnan(p) for p in self._pose):
             return axes
 
         x, y, theta = self._pose
-
-        # Plot the robot's position
-        # axes.plot(x, y, "ro", markersize=5)
 
         # Plot the covariance ellipse
         if orientation:
@@ -431,15 +423,15 @@ class EKF(LocalizationModule):
 
         return axes
 
-    def _plot_covariance_ellipse(self, axes, x, y, theta):
-        """Plot the covariance ellipse of the robot's position.
-
+    def _plot_covariance_ellipse(self, axes: plt.Axes, x: float, y: float, theta: float) -> None:
+        """
+        Plot the covariance ellipse representing position uncertainty.
+        
         Args:
-            axes: Matplotlib axes to plot on.
-            x: x-coordinate of the robot's position.
-            y: y-coordinate of the robot's position.
-            theta: Orientation of the robot.
-
+            axes: Matplotlib axes to plot on
+            x: Robot x-position
+            y: Robot y-position
+            theta: Robot orientation
         """
         if any(np.isnan(p) for p in self._pose):
             return
@@ -464,7 +456,6 @@ class EKF(LocalizationModule):
         axes.add_patch(ellipse)
 
         # Draw the robot's orientation
-
         if self._pose[2] is not None:
             orientation_x = x + 0.2 * np.cos(theta)
             orientation_y = y + 0.2 * np.sin(theta)
@@ -472,14 +463,35 @@ class EKF(LocalizationModule):
         else:
             axes.plot(x, y, "g-", linewidth=2)
 
-    def _to_world_frame(self, points):
+    def _to_world_frame(self, points: np.ndarray) -> np.ndarray:
+        """
+        Transform points from robot frame to world frame.
+        
+        Args:
+            points: Points in robot frame as array of shape (n, 2)
+            
+        Returns:
+            Points in world frame as array of shape (n, 2)
+        """
         if len(points) == 0:
             return []
         x, y, theta = self._pose
         return self.translate(points, x, y, theta)
 
     @staticmethod
-    def translate(points, x, y, theta):
+    def translate(points: np.ndarray, x: float, y: float, theta: float) -> np.ndarray:
+        """
+        Transform points by translation and rotation.
+        
+        Args:
+            points: Points as array of shape (n, 2)
+            x: Translation in x-direction
+            y: Translation in y-direction
+            theta: Rotation angle in radians
+            
+        Returns:
+            Transformed points as array of shape (n, 2)
+        """
         return np.array([x, y]) + points @ np.array(
             [
                 [np.cos(theta), -np.sin(theta)],
@@ -488,7 +500,19 @@ class EKF(LocalizationModule):
         )
 
     @staticmethod
-    def inverse_translate(points, x, y, theta):
+    def inverse_translate(points: np.ndarray, x: float, y: float, theta: float) -> np.ndarray:
+        """
+        Apply inverse transformation (rotation and translation) to points.
+        
+        Args:
+            points: Points as array of shape (n, 2)
+            x: Translation in x-direction to undo
+            y: Translation in y-direction to undo
+            theta: Rotation angle in radians to undo
+            
+        Returns:
+            Transformed points as array of shape (n, 2)
+        """
         # First apply inverse rotation
         rotated = points @ np.array(
             [[np.cos(theta), np.sin(theta)], [-np.sin(theta), np.cos(theta)]]
@@ -497,17 +521,19 @@ class EKF(LocalizationModule):
         return rotated - np.array([x, y])
 
     @staticmethod
-    def cart2polar(x, y, offset=(0, 0)):
-        """Convert cartesian coordinates to polar coordinates.
-
+    def cart2polar(x: float, y: float, offset: tuple[float, float] = (0, 0)) -> tuple[float, float]:
+        """
+        Convert Cartesian coordinates to polar coordinates.
+        
         Args:
-            x: x-coordinate.
-            y: y-coordinate.
-
+            x: x-coordinate
+            y: y-coordinate
+            offset: Origin offset as (x_offset, y_offset)
+            
         Returns:
-            r: radius.
-            theta: angle.
-
+            tuple containing:
+                r: Radius (distance from origin)
+                theta: Angle in radians
         """
         x_o, y_o = offset
         x = x - x_o
@@ -517,30 +543,32 @@ class EKF(LocalizationModule):
         return r, theta
 
     @staticmethod
-    def wrap2pi(angle):
-        """Wrap an angle to the range [-pi, pi].
-
+    def wrap2pi(angle: float) -> float:
+        """
+        Wrap an angle to the interval [-π, π].
+        
         Args:
-            angle: Angle in radians.
-
+            angle: Angle in radians
+            
         Returns:
-            Wrapped angle in radians.
-
+            Wrapped angle in radians
         """
         return np.arctan2(np.sin(angle), np.cos(angle))
 
     @staticmethod
-    def pol2cart(r, theta, offset=(0, 0)):
-        """Convert polar coordinates to cartesian coordinates.
-
+    def pol2cart(r: np.ndarray, theta: np.ndarray, offset: tuple[float, float] = (0, 0)) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Convert polar coordinates to Cartesian coordinates.
+        
         Args:
-            r: radius.
-            theta: angle.
-
+            r: Radii array
+            theta: Angles array in radians
+            offset: Origin offset as (x_offset, y_offset)
+            
         Returns:
-            x: x-coordinate.
-            y: y-coordinate.
-
+            tuple containing:
+                x: x-coordinates array
+                y: y-coordinates array
         """
         x_o, y_o = offset
         x = r * np.cos(theta) + x_o
@@ -548,16 +576,16 @@ class EKF(LocalizationModule):
         return x, y
 
     @staticmethod
-    def point_line_distance(p, line_params):
-        """Calculate the distance from a point to a line defined by its slope and intercept.
-
+    def point_line_distance(p: tuple[float, float], line_params: tuple[float, float]) -> float:
+        """
+        Calculate the distance from a point to a line.
+        
         Args:
-            p: Point (x, y).
-            line_params: Line parameters (slope, intercept).
-
+            p: Point as (x, y)
+            line_params: Line parameters as (slope, intercept)
+            
         Returns:
-            Distance from the point to the line.
-
+            Distance from point to line
         """
         if line_params is None:
             return float("nan")
@@ -570,16 +598,16 @@ class EKF(LocalizationModule):
         return distance
 
     @staticmethod
-    def closest_point_from_line(point, line_params):
-        """Find the closest point on a line defined by its slope and intercept to a given point.
-
+    def closest_point_from_line(point: tuple[float, float], line_params: tuple[float, float]) -> tuple[float, float]:
+        """
+        Find the closest point on a line to a given point.
+        
         Args:
-            point: Point (x, y).
-            line_params: Line parameters (slope, intercept).
-
+            point: Point as (x, y)
+            line_params: Line parameters as (slope, intercept)
+            
         Returns:
-            Closest point on the line to the given point.
-
+            Closest point on the line as (x, y)
         """
         if line_params is None:
             return None
