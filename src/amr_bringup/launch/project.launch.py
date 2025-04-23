@@ -120,8 +120,8 @@ def generate_launch_description():
         parameters=[
             {
                 "node_startup_order": (
-                    "particle_filter",
-                    # "localization",
+                    # "particle_filter",
+                    "localization",
                     "probabilistic_roadmap",
                     "wall_follower",
                     "pure_pursuit",
